@@ -2,6 +2,7 @@ package com.example.cityslagalica.viewmodel
 
 import android.content.Context
 import android.location.Location
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -25,6 +26,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val repo = Repository.get(context)
     private val auth = FirebaseAuth.getInstance()
 
+    companion object {
+        private const val TAG = "AppViewModel"
+    }
+
     // Authentication state
     private val _isAuthenticated = MutableStateFlow(auth.currentUser != null)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -45,31 +50,52 @@ class AppViewModel(private val context: Context) : ViewModel() {
     val filterAuthor: StateFlow<String> = _filterAuthor.asStateFlow()
 
     // Username from DataStore
-    val username: StateFlow<String?> = repo.observeUsername().stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = null
-    )
+    val username: StateFlow<String?> = repo.observeUsername()
+        .catch { e ->
+            Log.e(TAG, "Error observing username", e)
+            emit(null)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = null
+        )
 
-    // All POIs from Room
-    val allPois: StateFlow<List<PoiEntity>> = repo.observePois().stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
-    )
+    // All POIs from Firestore
+    val allPois: StateFlow<List<PoiEntity>> = repo.observePois()
+        .catch { e ->
+            Log.e(TAG, "Error observing POIs", e)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // Filtered POIs based on location and radius
-    val filteredPois: StateFlow<List<PoiEntity>> = combine(allPois, myLocation, radiusMeters, filterAuthor) { pois, loc, radius, author ->
-        val center = loc?.let { GeoPoint(it.latitude, it.longitude) }
-        pois.filter { poi ->
-            val byAuthor = author.isBlank() || poi.author.contains(author, ignoreCase = true)
-            val inRadius = center?.let { withinRadius(it, GeoPoint(poi.lat, poi.lng), radius) } ?: true
-            byAuthor && inRadius
+    val filteredPois: StateFlow<List<PoiEntity>> = combine(
+        allPois,
+        myLocation,
+        radiusMeters,
+        filterAuthor
+    ) { pois, loc, radius, author ->
+        try {
+            val center = loc?.let { GeoPoint(it.latitude, it.longitude) }
+            pois.filter { poi ->
+                val byAuthor = author.isBlank() || poi.author.contains(author, ignoreCase = true)
+                val inRadius = center?.let { withinRadius(it, GeoPoint(poi.lat, poi.lng), radius) } ?: true
+                byAuthor && inRadius
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error filtering POIs", e)
+            pois
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // Leaderboard from Room
-    val leaderboard: StateFlow<List<UserScoreEntity>> = repo.observeLeaderboard().stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
-    )
+    // Leaderboard from Firestore
+    val leaderboard: StateFlow<List<UserScoreEntity>> = repo.observeLeaderboard()
+        .catch { e ->
+            Log.e(TAG, "Error observing leaderboard", e)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // User statistics
     val userStats: StateFlow<UserStats?> = username.flatMapLatest { user ->
@@ -78,94 +104,143 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 repo.observeLeaderboard(),
                 allPois
             ) { scores, pois ->
-                val userScore = scores.find { it.username == user }
-                val poisByUser = pois.count { it.author == user }
-                UserStats(
-                    points = userScore?.points ?: 0,
-                    poisAdded = poisByUser,
-                    quizzesCompleted = (userScore?.points ?: 0) / 10 // Approximate
-                )
+                try {
+                    val userScore = scores.find { it.username == user }
+                    val poisByUser = pois.count { it.author == user }
+                    UserStats(
+                        points = userScore?.points ?: 0,
+                        poisAdded = poisByUser,
+                        quizzesCompleted = (userScore?.points ?: 0) / 10 // Approximate
+                    )
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error calculating user stats", e)
+                    UserStats()
+                }
             }
         } else {
             flowOf(null)
         }
+    }.catch { e ->
+        Log.e(TAG, "Error in userStats flow", e)
+        emit(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         // Listen for auth state changes
-        auth.addAuthStateListener { firebaseAuth ->
-            _isAuthenticated.value = firebaseAuth.currentUser != null
-            if (firebaseAuth.currentUser != null) {
-                // Sync username if needed
-                viewModelScope.launch {
-                    if (repo.currentUsername() == null) {
-                        firebaseAuth.currentUser?.displayName?.let { name ->
-                            repo.setUsername(name)
+        try {
+            auth.addAuthStateListener { firebaseAuth ->
+                _isAuthenticated.value = firebaseAuth.currentUser != null
+                if (firebaseAuth.currentUser != null) {
+                    // Sync username if needed
+                    viewModelScope.launch {
+                        try {
+                            if (repo.currentUsername() == null) {
+                                firebaseAuth.currentUser?.displayName?.let { name ->
+                                    repo.setUsername(name)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Error syncing username", e)
                         }
                     }
                 }
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error setting up auth listener", e)
         }
     }
 
     // Authentication methods
     fun signIn(email: String, password: String, onResult: (Boolean, String?) -> Unit) {
-        auth.signInWithEmailAndPassword(email, password)
-            .addOnCompleteListener { task ->
-                if (task.isSuccessful) {
-                    viewModelScope.launch {
-                        auth.currentUser?.displayName?.let { repo.setUsername(it) }
+        try {
+            auth.signInWithEmailAndPassword(email, password)
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        viewModelScope.launch {
+                            try {
+                                auth.currentUser?.displayName?.let { repo.setUsername(it) }
+                                onResult(true, null)
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error after sign in", e)
+                                onResult(true, null) // Still successful login
+                            }
+                        }
+                    } else {
+                        onResult(false, task.exception?.message ?: "Greška pri prijavljivanju")
                     }
-                    onResult(true, null)
-                } else {
-                    onResult(false, task.exception?.message ?: "Greška pri prijavljivanju")
                 }
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error signing in", e)
+            onResult(false, e.message ?: "Greška pri prijavljivanju")
+        }
     }
 
     fun signUp(email: String, password: String, username: String, onResult: (Boolean, String?) -> Unit) {
-        auth.createUserWithEmailAndPassword(email, password)
-            .addOnCompleteListener { task ->
-                if (task.isSuccessful) {
-                    // Update profile with username
-                    val user = auth.currentUser
-                    val profileUpdates = com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                        .setDisplayName(username)
-                        .build()
+        try {
+            auth.createUserWithEmailAndPassword(email, password)
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        // Update profile with username
+                        val user = auth.currentUser
+                        val profileUpdates = com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                            .setDisplayName(username)
+                            .build()
 
-                    user?.updateProfile(profileUpdates)?.addOnCompleteListener { profileTask ->
-                        if (profileTask.isSuccessful) {
+                        user?.updateProfile(profileUpdates)?.addOnCompleteListener { profileTask ->
                             viewModelScope.launch {
-                                repo.setUsername(username)
-                                repo.createUserIfMissing(username)
+                                try {
+                                    if (profileTask.isSuccessful) {
+                                        repo.setUsername(username)
+                                        repo.createUserIfMissing(username)
+                                        onResult(true, null)
+                                    } else {
+                                        onResult(false, profileTask.exception?.message)
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Error after sign up", e)
+                                    onResult(false, e.message)
+                                }
                             }
-                            onResult(true, null)
-                        } else {
-                            onResult(false, profileTask.exception?.message)
                         }
+                    } else {
+                        onResult(false, task.exception?.message ?: "Greška pri registraciji")
                     }
-                } else {
-                    onResult(false, task.exception?.message ?: "Greška pri registraciji")
                 }
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error signing up", e)
+            onResult(false, e.message ?: "Greška pri registraciji")
+        }
     }
 
     fun signOut() {
-        auth.signOut()
-        viewModelScope.launch {
-            repo.setUsername("")
+        try {
+            auth.signOut()
+            viewModelScope.launch {
+                try {
+                    repo.setUsername("")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error clearing username on sign out", e)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error signing out", e)
         }
     }
 
     fun resetPassword(email: String, onResult: (Boolean, String?) -> Unit) {
-        auth.sendPasswordResetEmail(email)
-            .addOnCompleteListener { task ->
-                if (task.isSuccessful) {
-                    onResult(true, null)
-                } else {
-                    onResult(false, task.exception?.message ?: "Greška pri slanju emaila")
+        try {
+            auth.sendPasswordResetEmail(email)
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        onResult(true, null)
+                    } else {
+                        onResult(false, task.exception?.message ?: "Greška pri slanju emaila")
+                    }
                 }
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error resetting password", e)
+            onResult(false, e.message ?: "Greška pri slanju emaila")
+        }
     }
 
     // Location methods
@@ -175,9 +250,21 @@ class AppViewModel(private val context: Context) : ViewModel() {
     }
 
     private fun startLocationUpdates() {
-        val tracker = LocationTracker(context)
-        viewModelScope.launch {
-            tracker.observe().collect { _myLocation.value = it }
+        try {
+            val tracker = LocationTracker(context)
+            viewModelScope.launch {
+                try {
+                    tracker.observe()
+                        .catch { e ->
+                            Log.e(TAG, "Error observing location", e)
+                        }
+                        .collect { _myLocation.value = it }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error in location updates", e)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting location updates", e)
         }
     }
 
@@ -197,26 +284,40 @@ class AppViewModel(private val context: Context) : ViewModel() {
         answer: String
     ) {
         viewModelScope.launch {
-            repo.addPoi(
-                PoiEntity(
-                    title = title.trim(),
-                    description = description.trim(),
-                    lat = lat,
-                    lng = lng,
-                    author = author.trim(),
-                    category = category.trim().ifBlank { "opšte" },
-                    quizQuestion = question.trim(),
-                    quizAnswer = answer.trim()
+            try {
+                repo.addPoi(
+                    PoiEntity(
+                        title = title.trim(),
+                        description = description.trim(),
+                        lat = lat,
+                        lng = lng,
+                        author = author.trim(),
+                        category = category.trim().ifBlank { "opšte" },
+                        quizQuestion = question.trim(),
+                        quizAnswer = answer.trim()
+                    )
                 )
-            )
+            } catch (e: Exception) {
+                Log.e(TAG, "Error adding POI", e)
+            }
         }
     }
 
     fun answerQuiz(poiId: Long, username: String, answer: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val ok = repo.answerQuiz(poiId, username, answer)
-            onResult(ok)
+            try {
+                val ok = repo.answerQuiz(poiId, username, answer)
+                onResult(ok)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error answering quiz", e)
+                onResult(false)
+            }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        Log.d(TAG, "ViewModel cleared")
     }
 }
 

@@ -1,11 +1,7 @@
 package com.example.cityslagalica.data
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
-@Entity(tableName = "user_scores")
+// Firestore compatible model (bez Room anotacija)
 data class UserScoreEntity(
-    @PrimaryKey val username: String,
+    val username: String = "",
     val points: Int = 0
 )
-
