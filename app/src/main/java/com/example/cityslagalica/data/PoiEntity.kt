@@ -3,6 +3,7 @@ package com.example.cityslagalica.data
 // Firestore compatible model (bez Room anotacija)
 data class PoiEntity(
     val id: Long = 0L,
+    val firestoreId: String = "", // Dodajemo Firestore document ID
     val title: String = "",
     val description: String = "",
     val lat: Double = 0.0,

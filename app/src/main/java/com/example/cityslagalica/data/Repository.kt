@@ -41,14 +41,24 @@ class Repository private constructor(context: Context) {
         }
     }
 
-    suspend fun answerQuiz(poiId: Long, username: String, answer: String): Boolean {
+    suspend fun answerQuiz(firestoreId: String, username: String, answer: String): Boolean {
         return try {
-            val poi = firestore.getPoiById(poiId.toString()) ?: return false
+            Log.d(TAG, "Answering quiz for POI: $firestoreId, user: $username")
+            val poi = firestore.getPoiById(firestoreId) ?: run {
+                Log.e(TAG, "POI not found: $firestoreId")
+                return false
+            }
+
+            Log.d(TAG, "POI found: ${poi.title}, correct answer: ${poi.quizAnswer}, user answer: $answer")
             val correct = poi.quizAnswer.trim().equals(answer.trim(), ignoreCase = true)
+
             if (correct) {
+                Log.d(TAG, "Answer is correct! Adding ${poi.scoreValue} points to $username")
                 ensureUser(username)
                 firestore.addPoints(username, poi.scoreValue)
                 firestore.updatePoi(poi.copy(lastInteractionAt = System.currentTimeMillis()))
+            } else {
+                Log.d(TAG, "Answer is incorrect")
             }
             correct
         } catch (e: Exception) {

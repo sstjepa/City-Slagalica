@@ -303,10 +303,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    fun answerQuiz(poiId: Long, username: String, answer: String, onResult: (Boolean) -> Unit) {
+    fun answerQuiz(firestoreId: String, username: String, answer: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             try {
-                val ok = repo.answerQuiz(poiId, username, answer)
+                val ok = repo.answerQuiz(firestoreId, username, answer)
                 onResult(ok)
             } catch (e: Exception) {
                 Log.e(TAG, "Error answering quiz", e)

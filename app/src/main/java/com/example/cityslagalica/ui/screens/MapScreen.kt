@@ -27,6 +27,14 @@ fun MapScreen(
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
     var showQuizDialog by remember { mutableStateOf(false) }
 
+    // Debug logging
+    LaunchedEffect(allPois.size) {
+        android.util.Log.d("MapScreen", "POI count: ${allPois.size}")
+        allPois.forEach { poi ->
+            android.util.Log.d("MapScreen", "POI: ${poi.title} at ${poi.lat}, ${poi.lng}")
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (!hasPermission) {
             // Permission request UI
@@ -55,8 +63,22 @@ fun MapScreen(
             // Google Maps
             val cameraPositionState = rememberCameraPositionState {
                 position = myLocation?.let {
-                    CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), 15f)
-                } ?: CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 12f) // Default Belgrade
+                    CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), 17f) // Povećan zoom sa 15 na 16
+                } ?: CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f) // Default Belgrade
+            }
+
+            // Automatski animiraj kameru na korisnikovu lokaciju kada se učita
+            LaunchedEffect(myLocation) {
+                myLocation?.let { loc ->
+                    val newPosition = CameraPosition.fromLatLngZoom(
+                        LatLng(loc.latitude, loc.longitude),
+                        17f // Veći zoom
+                    )
+                    cameraPositionState.animate(
+                        update = com.google.android.gms.maps.CameraUpdateFactory.newCameraPosition(newPosition),
+                        durationMs = 1000
+                    )
+                }
             }
 
             GoogleMap(
@@ -65,27 +87,19 @@ fun MapScreen(
                 properties = MapProperties(isMyLocationEnabled = true),
                 uiSettings = MapUiSettings(myLocationButtonEnabled = true, zoomControlsEnabled = false)
             ) {
-                // POI markers
+                // Renderuj markere - key() osigurava da se recompose kada se lista promeni
                 allPois.forEach { poi ->
-                    Marker(
-                        state = rememberMarkerState(position = LatLng(poi.lat, poi.lng)),
-                        title = poi.title,
-                        snippet = poi.description,
-                        onClick = {
-                            selectedPoi = poi
-                            // Check if user is close enough (within 50 meters)
-                            myLocation?.let { loc ->
-                                val distance = distanceMeters(
-                                    GeoPoint(loc.latitude, loc.longitude),
-                                    GeoPoint(poi.lat, poi.lng)
-                                )
-                                if (distance <= 50) {
-                                    showQuizDialog = true
-                                }
+                    key(poi.firestoreId) {
+                        Marker(
+                            state = MarkerState(position = LatLng(poi.lat, poi.lng)),
+                            title = poi.title,
+                            snippet = poi.description,
+                            onClick = {
+                                selectedPoi = poi
+                                true
                             }
-                            true
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -121,7 +135,15 @@ fun MapScreen(
                                 else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
 
-                            if (distance > 50) {
+                            if (distance <= 50) {
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = { showQuizDialog = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Odgovori na kviz")
+                                }
+                            } else {
                                 Spacer(Modifier.height(8.dp))
                                 Text(
                                     "Morate biti u blizini (50m) da otključate kviz",
@@ -132,7 +154,7 @@ fun MapScreen(
                         }
 
                         Spacer(Modifier.height(8.dp))
-                        Button(
+                        OutlinedButton(
                             onClick = { selectedPoi = null },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -151,7 +173,6 @@ fun MapScreen(
             viewModel = viewModel,
             onDismiss = {
                 showQuizDialog = false
-                selectedPoi = null
             }
         )
     }
@@ -204,7 +225,8 @@ fun QuizDialog(
                     onClick = {
                         if (username != null && userAnswer.isNotBlank()) {
                             isChecking = true
-                            viewModel.answerQuiz(poi.id, username!!, userAnswer) { correct ->
+                            // Koristi firestoreId umesto id
+                            viewModel.answerQuiz(poi.firestoreId, username!!, userAnswer) { correct ->
                                 isChecking = false
                                 result = correct
                             }
@@ -233,4 +255,3 @@ fun QuizDialog(
         }
     )
 }
-
