@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "671302567281",
+    "project_id": "city-slagalica",
+    "storage_bucket": "city-slagalica.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:671302567281:android:b54660566c8515f65362d0",
+        "android_client_info": {
+          "package_name": "com.example.cityslagalica"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBlu6I6YfZItXTXdwl5snmwqIlNWy30Mr8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
