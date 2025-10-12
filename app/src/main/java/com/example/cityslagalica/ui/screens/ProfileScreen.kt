@@ -177,7 +177,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             Spacer(Modifier.height(16.dp))
 
             Text(
-                "Verzija 1.1.0",
+                "Verzija 1.2.0",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
             )
