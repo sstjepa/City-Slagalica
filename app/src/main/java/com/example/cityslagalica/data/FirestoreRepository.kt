@@ -60,8 +60,9 @@ class FirestoreRepository {
     suspend fun updatePoi(poi: PoiEntity) {
         try {
             val model = PoiFirestoreModel.fromEntity(poi)
-            poisCollection.document(poi.id.toString()).set(model).await()
-            Log.d(TAG, "POI updated: ${poi.id}")
+            // Koristimo firestoreId umesto id
+            poisCollection.document(poi.firestoreId).set(model).await()
+            Log.d(TAG, "POI updated: ${poi.firestoreId}")
         } catch (e: Exception) {
             Log.e(TAG, "Error updating POI", e)
             throw e
@@ -78,12 +79,14 @@ class FirestoreRepository {
         }
     }
 
-    suspend fun getPoiById(poiId: String): PoiEntity? {
+    suspend fun getPoiById(firestoreId: String): PoiEntity? {
         return try {
-            val doc = poisCollection.document(poiId).get().await()
-            doc.toObject(PoiFirestoreModel::class.java)?.toEntity(doc.id)
+            val doc = poisCollection.document(firestoreId).get().await()
+            val poi = doc.toObject(PoiFirestoreModel::class.java)?.toEntity(doc.id)
+            Log.d(TAG, "POI retrieved: $firestoreId")
+            poi
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting POI by ID", e)
+            Log.e(TAG, "Error getting POI by ID: $firestoreId", e)
             null
         }
     }
@@ -207,7 +210,8 @@ data class PoiFirestoreModel(
 ) {
     fun toEntity(firestoreId: String): PoiEntity {
         return PoiEntity(
-            id = firestoreId.hashCode().toLong(), // Convert Firestore ID to Long
+            id = firestoreId.hashCode().toLong(),
+            firestoreId = firestoreId, // Čuvamo pravi Firestore ID
             title = title,
             description = description,
             lat = lat,

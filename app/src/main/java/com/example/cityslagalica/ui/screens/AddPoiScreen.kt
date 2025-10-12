@@ -20,7 +20,10 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPoiScreen(viewModel: AppViewModel) {
+fun AddPoiScreen(
+    viewModel: AppViewModel,
+    onPoiAdded: () -> Unit = {} // Callback kada se POI uspešno doda
+) {
     val myLocation by viewModel.myLocation.collectAsState()
     val username by viewModel.username.collectAsState()
 
@@ -103,7 +106,53 @@ fun AddPoiScreen(viewModel: AppViewModel) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Image picker
+            // 1. NAZIV - Title
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Naziv lokacije *") },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Default.Edit, null) },
+                singleLine = true
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // 2. KATEGORIJA - Category
+            OutlinedTextField(
+                value = category,
+                onValueChange = { category = it },
+                label = { Text("Kategorija (npr. spomenik, muzej, park)") },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Default.Star, null) },
+                singleLine = true
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // 3. OPIS LOKACIJE - Description (scrollable)
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Opis lokacije *") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp), // Fiksirana visina
+                minLines = 6,
+                maxLines = 6,
+                textStyle = MaterialTheme.typography.bodyMedium
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            // 4. DODAJ SLIKU - Image picker
+            Text(
+                "FOTOGRAFIJA",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,42 +185,7 @@ fun AddPoiScreen(viewModel: AppViewModel) {
 
             Spacer(Modifier.height(16.dp))
 
-            // Title
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Naziv lokacije *") },
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Edit, null) },
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            // Category
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("Kategorija (npr. spomenik, muzej, park)") },
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Star, null) },
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            // Description
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Opis lokacije *") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 5
-            )
-
-            Spacer(Modifier.height(16.dp))
-
+            // 5. KVIZ PITANJE
             Text(
                 "KVIZ PITANJE",
                 style = MaterialTheme.typography.titleSmall,
@@ -264,6 +278,8 @@ fun AddPoiScreen(viewModel: AppViewModel) {
                 quizQuestion = ""
                 quizAnswer = ""
                 selectedImageUri = null
+                // Navigate back to map
+                onPoiAdded()
             },
             icon = { Icon(Icons.Default.Check, contentDescription = null) },
             title = { Text("Uspešno dodato!") },
@@ -277,6 +293,8 @@ fun AddPoiScreen(viewModel: AppViewModel) {
                     quizQuestion = ""
                     quizAnswer = ""
                     selectedImageUri = null
+                    // Navigate back to map
+                    onPoiAdded()
                 }) {
                     Text("U redu")
                 }
@@ -286,4 +304,3 @@ fun AddPoiScreen(viewModel: AppViewModel) {
 }
 
 private fun Double.format(digits: Int) = "%.${digits}f".format(this)
-

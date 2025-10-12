@@ -75,7 +75,16 @@ fun AppNavHost(
                     MapScreen(viewModel = viewModel, askLocationPermission = askLocationPermission)
                 }
                 composable(Screen.AddPoi.route) {
-                    AddPoiScreen(viewModel = viewModel)
+                    AddPoiScreen(
+                        viewModel = viewModel,
+                        onPoiAdded = {
+                            // Navigate back to map after adding POI
+                            navController.navigate(Screen.Map.route) {
+                                popUpTo(Screen.Map.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    )
                 }
                 composable(Screen.Leaderboard.route) {
                     LeaderboardScreen(viewModel = viewModel)
