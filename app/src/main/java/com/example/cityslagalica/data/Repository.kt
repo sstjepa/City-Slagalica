@@ -34,7 +34,7 @@ class Repository private constructor(context: Context) {
         try {
             val poiId = firestore.addPoi(poi)
             ensureUser(poi.author)
-            firestore.addPoints(poi.author, 5) // reward contribution
+            firestore.addPoints(poi.author, 5)
         } catch (e: Exception) {
             Log.e(TAG, "Error adding POI", e)
             throw e
@@ -43,23 +43,53 @@ class Repository private constructor(context: Context) {
 
     suspend fun answerQuiz(firestoreId: String, username: String, answer: String): Boolean {
         return try {
-            Log.d(TAG, "Answering quiz for POI: $firestoreId, user: $username")
+            Log.d(TAG, "========================================")
+            Log.d(TAG, "ANSWERING QUIZ")
+            Log.d(TAG, "POI ID: $firestoreId")
+            Log.d(TAG, "Username: $username")
+            Log.d(TAG, "User answer: $answer")
+
             val poi = firestore.getPoiById(firestoreId) ?: run {
                 Log.e(TAG, "POI not found: $firestoreId")
                 return false
             }
 
-            Log.d(TAG, "POI found: ${poi.title}, correct answer: ${poi.quizAnswer}, user answer: $answer")
+            Log.d(TAG, "POI loaded from Firestore: ${poi.title}")
+            Log.d(TAG, "AnsweredBy list: ${poi.answeredBy}")
+            Log.d(TAG, "AnsweredBy size: ${poi.answeredBy.size}")
+
+            if (poi.answeredBy.contains(username)) {
+                Log.d(TAG, "❌ User $username has already answered this quiz correctly!")
+                Log.d(TAG, "========================================")
+                return false
+            }
+
+            Log.d(TAG, "✓ User has NOT answered yet, proceeding...")
+            Log.d(TAG, "POI correct answer: '${poi.quizAnswer}'")
+            Log.d(TAG, "User answer: '$answer'")
+
             val correct = poi.quizAnswer.trim().equals(answer.trim(), ignoreCase = true)
+            Log.d(TAG, "Answer is correct: $correct")
 
             if (correct) {
-                Log.d(TAG, "Answer is correct! Adding ${poi.scoreValue} points to $username")
+                Log.d(TAG, "✓ CORRECT ANSWER! Adding ${poi.scoreValue} points to $username")
                 ensureUser(username)
                 firestore.addPoints(username, poi.scoreValue)
-                firestore.updatePoi(poi.copy(lastInteractionAt = System.currentTimeMillis()))
+
+                val updatedAnsweredBy = poi.answeredBy + username
+                Log.d(TAG, "Updating answeredBy list from ${poi.answeredBy} to $updatedAnsweredBy")
+
+                firestore.updatePoi(
+                    poi.copy(
+                        lastInteractionAt = System.currentTimeMillis(),
+                        answeredBy = updatedAnsweredBy
+                    )
+                )
+                Log.d(TAG, "POI updated in Firestore with new answeredBy list")
             } else {
-                Log.d(TAG, "Answer is incorrect")
+                Log.d(TAG, "✗ INCORRECT ANSWER")
             }
+            Log.d(TAG, "========================================")
             correct
         } catch (e: Exception) {
             Log.e(TAG, "Error answering quiz", e)
@@ -75,7 +105,50 @@ class Repository private constructor(context: Context) {
         }
     }
 
+    fun observeUsername() = userPrefs.username
+
+    fun observeUserLocations(): Flow<List<UserLocationEntity>> = firestore.observeUserLocations()
+
     suspend fun createUserIfMissing(username: String) = ensureUser(username)
+
+    suspend fun createUser(
+        username: String,
+        firstName: String,
+        lastName: String,
+        phoneNumber: String,
+        photoUri: android.net.Uri?
+    ): Boolean {
+        return try {
+            firestore.createUser(username, firstName, lastName, phoneNumber, photoUri)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error creating user", e)
+            false
+        }
+    }
+
+    suspend fun getUserData(username: String): UserScoreEntity? {
+        return try {
+            firestore.getUserByUsername(username)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error getting user data", e)
+            null
+        }
+    }
+
+    suspend fun updateUserProfile(
+        username: String,
+        firstName: String,
+        lastName: String,
+        phoneNumber: String,
+        photoUri: android.net.Uri?
+    ): Boolean {
+        return try {
+            firestore.updateUserProfile(username, firstName, lastName, phoneNumber, photoUri)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating user profile", e)
+            false
+        }
+    }
 
     suspend fun currentUsername(): String? = try {
         userPrefs.username.first()
@@ -84,17 +157,20 @@ class Repository private constructor(context: Context) {
         null
     }
 
-    fun observeUsername(): Flow<String?> = userPrefs.username
-        .catch { e ->
-            Log.e(TAG, "Error observing username", e)
-            emit(null)
-        }
-
     suspend fun setUsername(name: String) {
         try {
             userPrefs.setUsername(name)
         } catch (e: Exception) {
             Log.e(TAG, "Error setting username", e)
+        }
+    }
+
+    suspend fun uploadPoiImage(imageUri: android.net.Uri, poiId: String): String? {
+        return try {
+            firestore.uploadImageToStorage(imageUri, "poi_photos/$poiId.jpg")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error uploading POI image", e)
+            null
         }
     }
 }
