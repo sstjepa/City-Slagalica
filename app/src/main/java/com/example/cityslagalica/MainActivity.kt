@@ -1,6 +1,8 @@
 package com.example.cityslagalica
 
 import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -12,13 +14,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.ui.AppNavHost
 import com.example.cityslagalica.ui.theme.CityTheme
 import com.example.cityslagalica.viewmodel.AppViewModel
 import com.example.cityslagalica.viewmodel.AppViewModelFactory
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.MemoryCacheSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels { AppViewModelFactory(applicationContext) }
@@ -27,25 +34,50 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             val fine = granted[Manifest.permission.ACCESS_FINE_LOCATION] == true
             val coarse = granted[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                granted[Manifest.permission.POST_NOTIFICATIONS] == true
+            } else {
+                true
+            }
+
             viewModel.onLocationPermissionResult(fine || coarse)
+            viewModel.onNotificationPermissionResult(notification)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Configure Firestore for better performance and offline support (NEW API)
-        try {
-            val firestore = FirebaseFirestore.getInstance()
-            val settings = FirebaseFirestoreSettings.Builder()
-                .setLocalCacheSettings(
-                    PersistentCacheSettings.newBuilder()
-                        .build()
-                )
-                .build()
-            firestore.firestoreSettings = settings
-            Log.d("MainActivity", "Firestore offline persistence enabled")
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Error configuring Firestore", e)
+        NotificationHelper.createNotificationChannel(this)
+
+        val hasFineLocation = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val hasCoarseLocation = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        viewModel.onLocationPermissionResult(hasFineLocation || hasCoarseLocation)
+
+        val hasNotificationPermission = NotificationHelper.hasNotificationPermission(this)
+        viewModel.onNotificationPermissionResult(hasNotificationPermission)
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val firestore = FirebaseFirestore.getInstance()
+                val settings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(
+                        MemoryCacheSettings.newBuilder()
+                            .build()
+                    )
+                    .build()
+                firestore.firestoreSettings = settings
+                Log.d("MainActivity", "Firestore cache configured")
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Error configuring Firestore", e)
+            }
         }
 
         setContent {
@@ -54,12 +86,14 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                         AppNavHost(viewModel = viewModel,
                             askLocationPermission = {
-                                requestPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
+                                val permissions = mutableListOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                requestPermissionLauncher.launch(permissions.toTypedArray())
                             }
                         )
                     }

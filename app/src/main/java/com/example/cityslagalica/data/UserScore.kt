@@ -1,7 +1,10 @@
 package com.example.cityslagalica.data
 
-// Firestore compatible model (bez Room anotacija)
 data class UserScoreEntity(
     val username: String = "",
-    val points: Int = 0
+    val points: Int = 0,
+    val firstName: String = "",
+    val lastName: String = "",
+    val phoneNumber: String = "",
+    val photoUrl: String = ""
 )

@@ -73,12 +73,17 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.play.services.maps)
     implementation(libs.maps.compose)
+    implementation("com.google.maps.android:maps-compose-utils:4.3.3") // Za marker clustering
+
+    // WorkManager - direktna verzija
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Firebase (explicit coordinates with BOM)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-analytics-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-auth-ktx")
+    implementation("com.google.firebase:firebase-storage-ktx")
 
     // Coil for image loading
     implementation("io.coil-kt:coil-compose:2.5.0")

@@ -19,12 +19,14 @@ import com.example.cityslagalica.ui.screens.MapScreen
 import com.example.cityslagalica.ui.screens.AddPoiScreen
 import com.example.cityslagalica.ui.screens.LeaderboardScreen
 import com.example.cityslagalica.ui.screens.ProfileScreen
+import com.example.cityslagalica.ui.screens.PoiListScreen
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     object Map : Screen("map", "Mapa", Icons.Default.Place)
+    object PoiList : Screen("poi_list", "Lista", Icons.Default.List)
     object AddPoi : Screen("add_poi", "Dodaj", Icons.Default.Add)
-    object Leaderboard : Screen("leaderboard", "Rang Lista", Icons.Default.Star)
+    object Leaderboard : Screen("leaderboard", "Rang", Icons.Default.Star)
     object Profile : Screen("profile", "Profil", Icons.Default.Person)
 }
 
@@ -47,7 +49,7 @@ fun AppNavHost(
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
 
-                    listOf(Screen.Map, Screen.AddPoi, Screen.Leaderboard, Screen.Profile).forEach { screen ->
+                    listOf(Screen.Map, Screen.PoiList, Screen.AddPoi, Screen.Leaderboard, Screen.Profile).forEach { screen ->
                         NavigationBarItem(
                             icon = { Icon(screen.icon, contentDescription = screen.title) },
                             label = { Text(screen.title) },
@@ -73,6 +75,9 @@ fun AppNavHost(
             ) {
                 composable(Screen.Map.route) {
                     MapScreen(viewModel = viewModel, askLocationPermission = askLocationPermission)
+                }
+                composable(Screen.PoiList.route) {
+                    PoiListScreen(viewModel = viewModel)
                 }
                 composable(Screen.AddPoi.route) {
                     AddPoiScreen(

@@ -22,10 +22,11 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 @Composable
 fun AddPoiScreen(
     viewModel: AppViewModel,
-    onPoiAdded: () -> Unit = {} // Callback kada se POI uspešno doda
+    onPoiAdded: () -> Unit = {}
 ) {
     val myLocation by viewModel.myLocation.collectAsState()
     val username by viewModel.username.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -33,13 +34,52 @@ fun AddPoiScreen(
     var quizQuestion by remember { mutableStateOf("") }
     var quizAnswer by remember { mutableStateOf("") }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
+    var showImageSourceDialog by remember { mutableStateOf(false) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
+        android.util.Log.d("AddPoiScreen", "Gallery selected: $uri")
         selectedImageUri = uri
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        android.util.Log.d("AddPoiScreen", "Camera result: success=$success, tempUri=$tempCameraUri")
+        if (success && tempCameraUri != null) {
+            selectedImageUri = tempCameraUri
+            android.util.Log.d("AddPoiScreen", "Photo captured successfully: $selectedImageUri")
+        } else {
+            android.util.Log.e("AddPoiScreen", "Photo capture failed")
+            tempCameraUri = null
+        }
+    }
+
+    fun createTempImageUri(): Uri? {
+        return try {
+            val timeStamp = System.currentTimeMillis()
+            val imageFileName = "poi_photo_$timeStamp.jpg"
+            val contentValues = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, imageFileName)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CitySlagalica/POI")
+                }
+            }
+            val uri = context.contentResolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                contentValues
+            )
+            android.util.Log.d("AddPoiScreen", "Created temp URI: $uri")
+            uri
+        } catch (e: Exception) {
+            android.util.Log.e("AddPoiScreen", "Error creating temp URI", e)
+            null
+        }
     }
 
     Scaffold(
@@ -78,7 +118,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // Location info
             myLocation?.let { loc ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -106,7 +145,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // 1. NAZIV - Title
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
@@ -118,7 +156,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // 2. KATEGORIJA - Category
             OutlinedTextField(
                 value = category,
                 onValueChange = { category = it },
@@ -130,14 +167,13 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // 3. OPIS LOKACIJE - Description (scrollable)
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
                 label = { Text("Opis lokacije *") },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp), // Fiksirana visina
+                    .height(150.dp),
                 minLines = 6,
                 maxLines = 6,
                 textStyle = MaterialTheme.typography.bodyMedium
@@ -145,7 +181,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // 4. DODAJ SLIKU - Image picker
             Text(
                 "FOTOGRAFIJA",
                 style = MaterialTheme.typography.titleSmall,
@@ -157,7 +192,7 @@ fun AddPoiScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp),
-                onClick = { imagePickerLauncher.launch("image/*") }
+                onClick = { showImageSourceDialog = true }
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -185,7 +220,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // 5. KVIZ PITANJE
             Text(
                 "KVIZ PITANJE",
                 style = MaterialTheme.typography.titleSmall,
@@ -193,7 +227,6 @@ fun AddPoiScreen(
             )
             Spacer(Modifier.height(8.dp))
 
-            // Quiz question
             OutlinedTextField(
                 value = quizQuestion,
                 onValueChange = { quizQuestion = it },
@@ -206,7 +239,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Quiz answer
             OutlinedTextField(
                 value = quizAnswer,
                 onValueChange = { quizAnswer = it },
@@ -218,7 +250,6 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Submit button
             Button(
                 onClick = {
                     if (myLocation != null && username != null) {
@@ -231,11 +262,17 @@ fun AddPoiScreen(
                             author = username!!,
                             category = category.ifBlank { "opšte" },
                             question = quizQuestion,
-                            answer = quizAnswer
+                            answer = quizAnswer,
+                            imageUri = selectedImageUri,
+                            onResult = { success, error ->
+                                isSubmitting = false
+                                if (success) {
+                                    showSuccessDialog = true
+                                } else {
+                                    android.util.Log.e("AddPoiScreen", "Error: $error")
+                                }
+                            }
                         )
-                        // TODO: Upload image to Firebase Storage
-                        isSubmitting = false
-                        showSuccessDialog = true
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -266,19 +303,58 @@ fun AddPoiScreen(
         }
     }
 
-    // Success dialog
+    if (showImageSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showImageSourceDialog = false },
+            title = { Text("Izaberite izvor fotografije") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            showImageSourceDialog = false
+                            val uri = createTempImageUri()
+                            if (uri != null) {
+                                tempCameraUri = uri
+                                cameraLauncher.launch(uri)
+                            } else {
+                                android.util.Log.e("AddPoiScreen", "Failed to create temp URI for camera")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AccountBox, null, modifier = Modifier.padding(end = 8.dp))
+                        Text("Snimi fotografiju")
+                    }
+                    TextButton(
+                        onClick = {
+                            showImageSourceDialog = false
+                            imagePickerLauncher.launch("image/*")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.List, null, modifier = Modifier.padding(end = 8.dp))
+                        Text("Izaberi iz galerije")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showImageSourceDialog = false }) {
+                    Text("Zatvori")
+                }
+            }
+        )
+    }
+
     if (showSuccessDialog) {
         AlertDialog(
             onDismissRequest = {
                 showSuccessDialog = false
-                // Reset form
                 title = ""
                 description = ""
                 category = ""
                 quizQuestion = ""
                 quizAnswer = ""
                 selectedImageUri = null
-                // Navigate back to map
                 onPoiAdded()
             },
             icon = { Icon(Icons.Default.Check, contentDescription = null) },
@@ -293,7 +369,6 @@ fun AddPoiScreen(
                     quizQuestion = ""
                     quizAnswer = ""
                     selectedImageUri = null
-                    // Navigate back to map
                     onPoiAdded()
                 }) {
                     Text("U redu")
@@ -303,4 +378,4 @@ fun AddPoiScreen(
     }
 }
 
-private fun Double.format(digits: Int) = "%.${digits}f".format(this)
+private fun Double.format(decimals: Int) = "%.${decimals}f".format(this)
