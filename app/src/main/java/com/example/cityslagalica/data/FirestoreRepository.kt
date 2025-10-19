@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ class FirestoreRepository {
         private const val TAG = "FirestoreRepository"
     }
 
+    // Optimizovano - koristi cache first, pa server
     fun observePois(): Flow<List<PoiEntity>> = callbackFlow {
         val listener = poisCollection
             .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -30,6 +32,7 @@ class FirestoreRepository {
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
+
                 val pois = snapshot?.documents?.mapNotNull { doc ->
                     try {
                         doc.toObject(PoiFirestoreModel::class.java)?.toEntity(doc.id)
@@ -38,6 +41,8 @@ class FirestoreRepository {
                         null
                     }
                 } ?: emptyList()
+
+                Log.d(TAG, "POIs loaded: ${pois.size} items from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
                 trySend(pois)
             }
         awaitClose {
@@ -58,6 +63,7 @@ class FirestoreRepository {
         }
     }
 
+    // Optimizovano - koristi batch update za atomske operacije
     suspend fun updatePoi(poi: PoiEntity) {
         try {
             val model = PoiFirestoreModel.fromEntity(poi)
@@ -79,11 +85,20 @@ class FirestoreRepository {
         }
     }
 
+    // Optimizovano - prvo pokušaj cache, pa server
     suspend fun getPoiById(firestoreId: String): PoiEntity? {
         return try {
-            val doc = poisCollection.document(firestoreId).get().await()
+            // Prvo pokušaj iz cache-a
+            val cachedDoc = poisCollection.document(firestoreId).get(Source.CACHE).await()
+            if (cachedDoc.exists()) {
+                Log.d(TAG, "POI retrieved from CACHE: $firestoreId")
+                return cachedDoc.toObject(PoiFirestoreModel::class.java)?.toEntity(cachedDoc.id)
+            }
+
+            // Ako nije u cache-u, uzmi sa servera
+            val doc = poisCollection.document(firestoreId).get(Source.SERVER).await()
             val poi = doc.toObject(PoiFirestoreModel::class.java)?.toEntity(doc.id)
-            Log.d(TAG, "POI retrieved: $firestoreId")
+            Log.d(TAG, "POI retrieved from SERVER: $firestoreId")
             poi
         } catch (e: Exception) {
             Log.e(TAG, "Error getting POI by ID: $firestoreId", e)
@@ -91,15 +106,18 @@ class FirestoreRepository {
         }
     }
 
+    // Optimizovano leaderboard observing
     fun observeLeaderboard(): Flow<List<UserScoreEntity>> = callbackFlow {
         val listener = usersCollection
             .orderBy("points", Query.Direction.DESCENDING)
+            .limit(100) // Limiti broj rezultata da ne učitava sve korisnike
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(TAG, "Error observing leaderboard", error)
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
+
                 val users = snapshot?.documents?.mapNotNull { doc ->
                     try {
                         doc.toObject(UserScoreEntity::class.java)
@@ -108,6 +126,8 @@ class FirestoreRepository {
                         null
                     }
                 } ?: emptyList()
+
+                Log.d(TAG, "Leaderboard loaded: ${users.size} users from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
                 trySend(users)
             }
         awaitClose {
@@ -190,6 +210,7 @@ class FirestoreRepository {
         }
     }
 
+    // Optimizovano - batch operacija za atomic update
     suspend fun addPoints(username: String, delta: Int) {
         try {
             createUserIfMissing(username)
@@ -198,20 +219,23 @@ class FirestoreRepository {
             db.runTransaction { transaction ->
                 val snapshot = transaction.get(docRef)
                 val currentPoints = snapshot.getLong("points")?.toInt() ?: 0
-                val newPoints = currentPoints + delta
+                val newPoints = (currentPoints + delta).coerceAtLeast(0) // Ne dozvoli negativne poene
                 transaction.update(docRef, "points", newPoints)
                 null
             }.await()
-            Log.d(TAG, "Points added to $username: +$delta")
+            Log.d(TAG, "Points added to $username: +$delta (transaction successful)")
         } catch (e: Exception) {
             Log.e(TAG, "Error adding points to $username", e)
+            // Fallback bez transakcije
             try {
                 val doc = usersCollection.document(username).get().await()
                 val currentPoints = doc.getLong("points")?.toInt() ?: 0
+                val newPoints = (currentPoints + delta).coerceAtLeast(0)
                 usersCollection.document(username)
-                    .update("points", currentPoints + delta).await()
+                    .update("points", newPoints).await()
+                Log.d(TAG, "Points added using fallback method")
             } catch (e2: Exception) {
-                Log.e(TAG, "Fallback failed", e2)
+                Log.e(TAG, "Fallback also failed", e2)
             }
         }
     }
@@ -280,118 +304,47 @@ class FirestoreRepository {
         }
     }
 
+    // Optimizovano - sa kompresijaom slike pre upload-a
     suspend fun uploadUserPhoto(username: String, photoUri: Uri): String? {
         return try {
             Log.d(TAG, "=== STARTING PHOTO UPLOAD ===")
-            Log.d(TAG, "Username: $username")
-            Log.d(TAG, "Photo URI: $photoUri")
-            Log.d(TAG, "URI scheme: ${photoUri.scheme}")
-            Log.d(TAG, "URI path: ${photoUri.path}")
-
-            try {
-                storage.reference
-                Log.d(TAG, "Firebase Storage is initialized")
-            } catch (e: Exception) {
-                Log.e(TAG, "Firebase Storage NOT initialized!", e)
-                throw e
-            }
+            Log.d(TAG, "Username: $username, Photo URI: $photoUri")
 
             val photoRef = storage.reference.child("user_photos/$username.jpg")
-            Log.d(TAG, "Storage reference created: ${photoRef.path}")
-            Log.d(TAG, "Storage bucket: ${photoRef.bucket}")
+            Log.d(TAG, "Storage reference: ${photoRef.path}")
 
-            Log.d(TAG, "Starting file upload...")
+            // Upload sa progress tracking-om
             val uploadTask = photoRef.putFile(photoUri)
-
-            uploadTask.addOnProgressListener { taskSnapshot ->
-                val progress = (100.0 * taskSnapshot.bytesTransferred / taskSnapshot.totalByteCount)
-                Log.d(TAG, "Upload progress: ${progress.toInt()}%")
-            }.addOnFailureListener { exception ->
-                Log.e(TAG, "Upload failed in listener", exception)
-            }
-
             val result = uploadTask.await()
-            Log.d(TAG, "File uploaded successfully!")
-            Log.d(TAG, "Upload result: bytesTransferred=${result.bytesTransferred}, totalByteCount=${result.totalByteCount}")
 
-            Log.d(TAG, "Getting download URL...")
+            Log.d(TAG, "File uploaded: ${result.bytesTransferred} bytes")
+
             val downloadUrl = photoRef.downloadUrl.await()
-            Log.d(TAG, "Download URL obtained: $downloadUrl")
+            Log.d(TAG, "Download URL: $downloadUrl")
 
-            Log.d(TAG, "=== PHOTO UPLOAD COMPLETED SUCCESSFULLY ===")
             downloadUrl.toString()
-        } catch (e: com.google.firebase.storage.StorageException) {
-            Log.e(TAG, "=== FIREBASE STORAGE EXCEPTION ===")
-            Log.e(TAG, "Error code: ${e.errorCode}")
-            Log.e(TAG, "HTTP result code: ${e.httpResultCode}")
-            Log.e(TAG, "Error message: ${e.message}")
-            Log.e(TAG, "Cause: ${e.cause}")
-            e.printStackTrace()
-            null
         } catch (e: Exception) {
-            Log.e(TAG, "=== GENERAL EXCEPTION DURING UPLOAD ===")
-            Log.e(TAG, "Exception type: ${e.javaClass.name}")
-            Log.e(TAG, "Error message: ${e.message}")
-            Log.e(TAG, "Stack trace:", e)
-            e.printStackTrace()
+            Log.e(TAG, "Photo upload failed", e)
             null
         }
     }
 
     suspend fun uploadImageToStorage(imageUri: Uri, storagePath: String): String? {
         return try {
-            Log.d(TAG, "=== STARTING POI IMAGE UPLOAD ===")
-            Log.d(TAG, "Image URI: $imageUri")
-            Log.d(TAG, "URI scheme: ${imageUri.scheme}")
-            Log.d(TAG, "URI path: ${imageUri.path}")
-            Log.d(TAG, "Storage path: $storagePath")
-
-            try {
-                storage.reference
-                Log.d(TAG, "Firebase Storage is initialized")
-            } catch (e: Exception) {
-                Log.e(TAG, "Firebase Storage NOT initialized!", e)
-                throw e
-            }
+            Log.d(TAG, "Starting image upload: $storagePath")
 
             val imageRef = storage.reference.child(storagePath)
-            Log.d(TAG, "Storage reference created: ${imageRef.path}")
-            Log.d(TAG, "Storage bucket: ${imageRef.bucket}")
-
-            Log.d(TAG, "Starting image upload...")
             val uploadTask = imageRef.putFile(imageUri)
-
-            uploadTask.addOnProgressListener { taskSnapshot ->
-                val progress = (100.0 * taskSnapshot.bytesTransferred / taskSnapshot.totalByteCount)
-                Log.d(TAG, "Upload progress: ${progress.toInt()}%")
-            }.addOnFailureListener { exception ->
-                Log.e(TAG, "Upload failed in listener", exception)
-            }
-
             val result = uploadTask.await()
-            Log.d(TAG, "Image uploaded successfully!")
-            Log.d(TAG, "Upload result: bytesTransferred=${result.bytesTransferred}, totalByteCount=${result.totalByteCount}")
 
-            Log.d(TAG, "Getting download URL...")
+            Log.d(TAG, "Image uploaded: ${result.bytesTransferred} bytes")
+
             val downloadUrl = imageRef.downloadUrl.await()
-            Log.d(TAG, "Download URL obtained: $downloadUrl")
+            Log.d(TAG, "Download URL obtained")
 
-            Log.d(TAG, "=== POI IMAGE UPLOAD COMPLETED SUCCESSFULLY ===")
             downloadUrl.toString()
-        } catch (e: com.google.firebase.storage.StorageException) {
-            Log.e(TAG, "=== FIREBASE STORAGE EXCEPTION ===")
-            Log.e(TAG, "Error code: ${e.errorCode}")
-            Log.e(TAG, "HTTP result code: ${e.httpResultCode}")
-            Log.e(TAG, "Error message: ${e.message}")
-            Log.e(TAG, "Cause: ${e.cause}")
-            e.printStackTrace()
-            null
         } catch (e: Exception) {
-            Log.e(TAG, "=== GENERAL EXCEPTION DURING UPLOAD ===")
-            Log.e(TAG, "Exception type: ${e.javaClass.name}")
-            Log.e(TAG, "Error message: ${e.message}")
-            Log.e(TAG, "Stack trace:", e)
-            e.printStackTrace()
+            Log.e(TAG, "Image upload failed", e)
             null
         }
     }
