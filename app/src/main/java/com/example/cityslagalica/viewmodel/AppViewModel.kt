@@ -121,86 +121,99 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Unique authors from all POIs
-    val uniqueAuthors: StateFlow<List<String>> = allPois.map { pois ->
-        pois.map { it.author }.distinct().sorted()
-    }
+    // Unique authors from all POIs - optimizovano sa distinctUntilChanged
+    val uniqueAuthors: StateFlow<List<String>> = allPois
+        .map { pois -> pois.map { it.author }.distinct().sorted() }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Unique categories from all POIs
-    val uniqueCategories: StateFlow<List<String>> = allPois.map { pois ->
-        pois.map { it.category }.distinct().sorted()
-    }
+    // Unique categories from all POIs - optimizovano sa distinctUntilChanged
+    val uniqueCategories: StateFlow<List<String>> = allPois
+        .map { pois -> pois.map { it.category }.distinct().sorted() }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Filtered POIs based on all filters
+    // Optimizovano filtriranje - nested combine za više od 5 flow-ova
     val filteredPois: StateFlow<List<PoiEntity>> = allPois.combine(myLocation) { pois, loc ->
         pois to loc
     }.combine(radiusMeters) { (pois, loc), radius ->
         Triple(pois, loc, radius)
-    }.combine(filterAuthor) { (pois, loc, radius), author ->
-        listOf(pois, loc, radius, author)
-    }.combine(filterCategory) { prev, category ->
-        prev + category
-    }.combine(filterTitle) { prev, title ->
-        prev + title
-    }.combine(filterDescription) { prev, description ->
-        prev + description
-    }.combine(filterDateFrom) { prev, dateFrom ->
-        prev + dateFrom
-    }.combine(filterDateTo) { prev, dateTo ->
-        prev + dateTo
-    }.combine(filterByLastInteraction) { prev, byLastInteraction ->
+    }.combine(filterAuthor.debounce(300)) { triple, author ->
+        listOf(triple.first, triple.second, triple.third, author)
+    }.combine(filterCategory.debounce(300)) { list, category ->
+        list + category
+    }.combine(filterTitle.debounce(300)) { list, title ->
+        list + title
+    }.combine(filterDescription.debounce(300)) { list, description ->
+        list + description
+    }.combine(filterDateFrom) { list, dateFrom ->
+        list + dateFrom
+    }.combine(filterDateTo) { list, dateTo ->
+        list + dateTo
+    }.combine(filterByLastInteraction) { list, byLastInteraction ->
         @Suppress("UNCHECKED_CAST")
-        val pois = prev[0] as List<PoiEntity>
-        val loc = prev[1] as Location?
-        val radius = prev[2] as Double
-        val author = prev[3] as String
-        val category = prev[4] as String
-        val title = prev[5] as String
-        val description = prev[6] as String
-        val dateFrom = prev[7] as Long?
-        val dateTo = prev[8] as Long?
+        val pois = list[0] as List<PoiEntity>
+        val loc = list[1] as Location?
+        val radius = list[2] as Double
+        val author = list[3] as String
+        val category = list[4] as String
+        val title = list[5] as String
+        val description = list[6] as String
+        val dateFrom = list[7] as Long?
+        val dateTo = list[8] as Long?
+
+        if (pois.isEmpty()) return@combine emptyList()
 
         try {
             val center = loc?.let { GeoPoint(it.latitude, it.longitude) }
+
             pois.filter { poi ->
                 // Filter by author
-                val byAuthor = author.isBlank() || poi.author.contains(author, ignoreCase = true)
+                if (author.isNotBlank() && !poi.author.contains(author, ignoreCase = true)) {
+                    return@filter false
+                }
 
-                val inRadius = if (radius <= 1000.0 && center != null) {
-                    withinRadius(center, GeoPoint(poi.lat, poi.lng), radius)
-                } else {
-                    true
+                // Filter by radius (samo ako je aktiviran mali radius)
+                if (radius <= 1000.0 && center != null) {
+                    if (!withinRadius(center, GeoPoint(poi.lat, poi.lng), radius)) {
+                        return@filter false
+                    }
                 }
 
                 // Filter by category
-                val byCategory = category.isBlank() || poi.category.contains(category, ignoreCase = true)
-
-                // Filter by title
-                val byTitle = title.isBlank() || poi.title.contains(title, ignoreCase = true)
-
-                // Filter by description
-                val byDescription = description.isBlank() || poi.description.contains(description, ignoreCase = true)
-
-                // Filter by date range (created or last interaction)
-                val dateToCheck = if (byLastInteraction) poi.lastInteractionAt else poi.createdAt
-                val inDateRange = when {
-                    dateFrom != null && dateTo != null -> dateToCheck in dateFrom..dateTo
-                    dateFrom != null -> dateToCheck >= dateFrom
-                    dateTo != null -> dateToCheck <= dateTo
-                    else -> true
+                if (category.isNotBlank() && !poi.category.contains(category, ignoreCase = true)) {
+                    return@filter false
                 }
 
-                byAuthor && inRadius && byCategory && byTitle && byDescription && inDateRange
+                // Filter by title
+                if (title.isNotBlank() && !poi.title.contains(title, ignoreCase = true)) {
+                    return@filter false
+                }
+
+                // Filter by description
+                if (description.isNotBlank() && !poi.description.contains(description, ignoreCase = true)) {
+                    return@filter false
+                }
+
+                // Filter by date range
+                val dateToCheck = if (byLastInteraction) poi.lastInteractionAt else poi.createdAt
+                if (dateFrom != null && dateToCheck < dateFrom) {
+                    return@filter false
+                }
+                if (dateTo != null && dateToCheck > dateTo) {
+                    return@filter false
+                }
+
+                true
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error filtering POIs", e)
             pois
         }
     }
+        .distinctUntilChanged() // Ne emituj ako se lista nije promenila
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -213,39 +226,41 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Filtered leaderboard based on filters
-    val filteredLeaderboard: StateFlow<List<UserScoreEntity>> = leaderboard.combine(myLocation) { users, loc ->
-        users to loc
-    }.combine(leaderboardRadiusMeters) { (users, loc), radius ->
-        Triple(users, loc, radius)
-    }.combine(filterUsername) { (users, loc, radius), username ->
-        listOf(users, loc, radius, username)
-    }.combine(filterMinPoints) { prev, minPoints ->
-        @Suppress("UNCHECKED_CAST")
-        val users = prev[0] as List<UserScoreEntity>
-        val loc = prev[1] as android.location.Location?
-        val radius = prev[2] as Double
-        val username = prev[3] as String
+    // Optimizovano filtriranje leaderboard-a
+    val filteredLeaderboard: StateFlow<List<UserScoreEntity>> = combine(
+        leaderboard,
+        myLocation,
+        leaderboardRadiusMeters,
+        filterUsername.debounce(300),
+        filterMinPoints
+    ) { users, loc, radius, username, minPoints ->
+
+        if (users.isEmpty()) return@combine emptyList()
 
         try {
             users.filter { user ->
                 // Filter by username
-                val byUsername = username.isBlank() || user.username.contains(username, ignoreCase = true)
+                if (username.isNotBlank() && !user.username.contains(username, ignoreCase = true)) {
+                    return@filter false
+                }
 
                 // Filter by minimum points
-                val byPoints = user.points >= minPoints
+                if (user.points < minPoints) {
+                    return@filter false
+                }
 
-                byUsername && byPoints
+                true
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error filtering leaderboard", e)
             users
         }
     }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // User statistics
+    // Optimizovana statistika korisnika - sa caching-om
     val userStats: StateFlow<UserStats?> = username.flatMapLatest { user ->
         if (user != null) {
             combine(
@@ -258,7 +273,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                     UserStats(
                         points = userScore?.points ?: 0,
                         poisAdded = poisByUser,
-                        quizzesCompleted = (userScore?.points ?: 0) / 10 // Approximate
+                        quizzesCompleted = (userScore?.points ?: 0) / 10
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "Error calculating user stats", e)
@@ -268,10 +283,12 @@ class AppViewModel(private val context: Context) : ViewModel() {
         } else {
             flowOf(null)
         }
-    }.catch { e ->
-        Log.e(TAG, "Error in userStats flow", e)
-        emit(null)
     }
+        .catch { e ->
+            Log.e(TAG, "Error in userStats flow", e)
+            emit(null)
+        }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
@@ -473,11 +490,13 @@ class AppViewModel(private val context: Context) : ViewModel() {
         viewModelScope.launch {
             combine(myLocation, allPois) { location, pois ->
                 location to pois
-            }.collect { (location, pois) ->
-                if (location != null && _hasNotificationPermission.value) {
-                    checkProximityAndNotify(location, pois)
-                }
             }
+                .debounce(2000) // Provera na svake 2 sekunde umesto konstantno
+                .collect { (location, pois) ->
+                    if (location != null && _hasNotificationPermission.value) {
+                        checkProximityAndNotify(location, pois)
+                    }
+                }
         }
     }
 
@@ -485,11 +504,18 @@ class AppViewModel(private val context: Context) : ViewModel() {
         try {
             val userPos = GeoPoint(location.latitude, location.longitude)
 
-            pois.forEach { poi ->
+            // Optimizacija: prvo filtriraj bliske POI-eve pa tek onda procesuj
+            val nearbyPois = pois.filter { poi ->
+                val distance = com.example.cityslagalica.util.distanceMeters(
+                    userPos,
+                    GeoPoint(poi.lat, poi.lng)
+                )
+                distance <= 150.0 // Malo veći radius za pre-filtering
+            }
+
+            nearbyPois.forEach { poi ->
                 val poiPos = GeoPoint(poi.lat, poi.lng)
                 val distance = com.example.cityslagalica.util.distanceMeters(userPos, poiPos)
-
-                Log.d(TAG, "Checking POI '${poi.title}': ${distance.toInt()}m away")
 
                 // Ako je POI blizu (<100m) i nije već notifikovan
                 if (distance <= 100.0 && !notifiedPois.contains(poi.firestoreId)) {
@@ -503,11 +529,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
                         poi.firestoreId.hashCode()
                     )
 
-                    // Dodaj u listu notifikovanih
                     notifiedPois.add(poi.firestoreId)
                 }
 
-                // Ako se korisnik udaljio, ukloni iz notifikovanih (hysteresis 150m)
+                // Ako se korisnik udaljio, ukloni iz notifikovanih
                 if (distance > 150.0) {
                     notifiedPois.remove(poi.firestoreId)
                 }
