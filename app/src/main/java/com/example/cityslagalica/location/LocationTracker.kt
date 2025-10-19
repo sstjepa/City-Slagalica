@@ -9,6 +9,7 @@ import com.google.android.gms.location.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
 
 class LocationTracker(context: Context) {
     private val client = LocationServices.getFusedLocationProviderClient(context)
@@ -19,15 +20,25 @@ class LocationTracker(context: Context) {
 
     @SuppressLint("MissingPermission")
     fun observe(): Flow<Location?> = callbackFlow {
+        // Prvo pošalji last known location odmah za brzo učitavanje
+        try {
+            val lastLocation = client.lastLocation.await()
+            if (lastLocation != null) {
+                Log.d(TAG, "Quick start: Using last known location: ${lastLocation.latitude}, ${lastLocation.longitude}")
+                trySend(lastLocation)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to get last location", e)
+        }
+
         // Optimizovano: PRIORITY_BALANCED_POWER_ACCURACY umesto HIGH_ACCURACY
-        // Interval od 5 sekundi je dovoljan za tracking, ne treba 1s
         val request = LocationRequest.Builder(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY, // Manja potrošnja baterije
+            Priority.PRIORITY_BALANCED_POWER_ACCURACY,
             5_000L // Update na svakih 5 sekundi
         )
-            .setMinUpdateIntervalMillis(3_000L) // Minimum 3 sekunde između update-ova
-            .setMaxUpdateDelayMillis(10_000L) // Batch update-ovi za uštedu
-            .setWaitForAccurateLocation(false) // Ne čekaj best accuracy
+            .setMinUpdateIntervalMillis(3_000L)
+            .setMaxUpdateDelayMillis(10_000L)
+            .setWaitForAccurateLocation(false)
             .build()
 
         val cb = object : LocationCallback() {
