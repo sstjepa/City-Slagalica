@@ -173,4 +173,23 @@ class Repository private constructor(context: Context) {
             null
         }
     }
+
+    // Funkcije za čuvanje i dobijanje poslednje lokacije
+    suspend fun saveLastLocation(latitude: Double, longitude: Double) {
+        try {
+            userPrefs.saveLastLocation(latitude, longitude)
+            Log.d(TAG, "Last location saved: $latitude, $longitude")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error saving last location", e)
+        }
+    }
+
+    suspend fun getLastLocation(): Pair<Double, Double>? {
+        return try {
+            userPrefs.getLastLocation()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error getting last location", e)
+            null
+        }
+    }
 }

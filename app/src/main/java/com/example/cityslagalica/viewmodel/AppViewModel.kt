@@ -448,13 +448,31 @@ class AppViewModel(private val context: Context) : ViewModel() {
                         .catch { e ->
                             Log.e(TAG, "Error observing location", e)
                         }
-                        .collect { _myLocation.value = it }
+                        .collect { location ->
+                            _myLocation.value = location
+                            // Sačuvaj poslednju lokaciju kada se promeni
+                            location?.let {
+                                launch(Dispatchers.IO) {
+                                    repo.saveLastLocation(it.latitude, it.longitude)
+                                }
+                            }
+                        }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in location updates", e)
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error starting location updates", e)
+        }
+    }
+
+    // Funkcija za dobijanje poslednje sačuvane lokacije
+    suspend fun getLastSavedLocation(): Pair<Double, Double>? {
+        return try {
+            repo.getLastLocation()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error getting last saved location", e)
+            null
         }
     }
 

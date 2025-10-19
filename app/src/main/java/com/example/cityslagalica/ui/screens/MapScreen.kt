@@ -20,6 +20,9 @@ import com.google.maps.android.compose.*
 import com.google.maps.android.compose.clustering.Clustering
 import com.google.maps.android.compose.clustering.rememberClusterManager
 import com.google.maps.android.compose.clustering.rememberClusterRenderer
+import kotlin.compareTo
+import kotlin.div
+import kotlin.inc
 
 // Cluster item za POI
 data class PoiClusterItem(
@@ -57,7 +60,10 @@ fun MapScreen(
             val updatedPoi = allPois.find { it.firestoreId == currentSelectedPoi.firestoreId }
             if (updatedPoi != null && updatedPoi != currentSelectedPoi) {
                 selectedPoi = updatedPoi
-                android.util.Log.d("MapScreen", "Selected POI updated with new data: ${updatedPoi.answeredBy}")
+                android.util.Log.d(
+                    "MapScreen",
+                    "Selected POI updated with new data: ${updatedPoi.answeredBy}"
+                )
             }
         }
     }
@@ -84,7 +90,10 @@ fun MapScreen(
                 android.util.Log.d("MapScreen", "Distance to ${poi.title}: ${distance.toInt()}m")
 
                 if (distance <= 100) {
-                    android.util.Log.d("MapScreen", "POI ${poi.title} is nearby! Should trigger notification.")
+                    android.util.Log.d(
+                        "MapScreen",
+                        "POI ${poi.title} is nearby! Should trigger notification."
+                    )
                 }
             }
         }
@@ -135,197 +144,306 @@ fun MapScreen(
                 }
             }
         } else {
+            // Inicijalna pozicija kamere - prvo pokušaj poslednju lokaciju, pa trenutnu, pa Beograd
+            var initialPosition by remember { mutableStateOf<CameraPosition?>(null) }
+
+            // Učitaj poslednju sačuvanu lokaciju pri prvom učitavanju
+            LaunchedEffect(Unit) {
+                val lastLocation = viewModel.getLastSavedLocation()
+                initialPosition = if (lastLocation != null) {
+                    android.util.Log.d(
+                        "MapScreen",
+                        "Loading last saved location: ${lastLocation.first}, ${lastLocation.second}"
+                    )
+                    CameraPosition.fromLatLngZoom(
+                        LatLng(lastLocation.first, lastLocation.second),
+                        15f
+                    )
+                } else {
+                    android.util.Log.d("MapScreen", "No saved location, using default Belgrade")
+                    CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f)
+                }
+            }
+
             val cameraPositionState = rememberCameraPositionState {
-                position = myLocation?.let {
-                    CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), 17f) // Povećan zoom sa 15 na 16
-                } ?: CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f) // Default Belgrade
+                position = initialPosition ?: myLocation?.let {
+                    CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), 17f)
+                } ?: CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f)
             }
+            // Pametno auto-centrovanje: vraća se na tvoju lokaciju tek posle 15 sekundi neaktivnosti
+            var hasAnimatedToCurrentLocation by remember { mutableStateOf(false) }
+            var userInteractedWithMap by remember { mutableStateOf(false) }
+            var lastInteractionTime by remember { mutableStateOf(0L) }
+            var triggerAutoReturn by remember { mutableStateOf(0) }
+            val autoReturnDelayMs = 20_000L
 
-            LaunchedEffect(myLocation) {
+            // Animiraj kameru na trenutnu GPS lokaciju
+            LaunchedEffect(myLocation, triggerAutoReturn) {
                 myLocation?.let { loc ->
-                    val newPosition = CameraPosition.fromLatLngZoom(
-                        LatLng(loc.latitude, loc.longitude),
-                        16f // Veći zoom
-                    )
-                    cameraPositionState.animate(
-                        update = com.google.android.gms.maps.CameraUpdateFactory.newCameraPosition(newPosition),
-                        durationMs = 1000
-                    )
+                    val currentTime = System.currentTimeMillis()
+                    val timeSinceLastInteraction = if (lastInteractionTime > 0L) {
+                        currentTime - lastInteractionTime
+                    } else {
+                        0L
+                    }
+
+
+                    val shouldAnimate = !hasAnimatedToCurrentLocation || triggerAutoReturn > 0
+
+                    if (shouldAnimate) {
+                        android.util.Log.d(
+                            "MapScreen",
+                            "✈️ Animating to GPS location: ${loc.latitude}, ${loc.longitude} " +
+                                    "(reason: ${if (!hasAnimatedToCurrentLocation) "FIRST TIME" else "AUTO-RETURN after ${timeSinceLastInteraction/1000}s"})"
+                        )
+                        val newPosition = CameraPosition.fromLatLngZoom(
+                            LatLng(loc.latitude, loc.longitude),
+                            17f
+                        )
+                        cameraPositionState.animate(
+                            update = com.google.android.gms.maps.CameraUpdateFactory.newCameraPosition(
+                                newPosition
+                            ),
+                            durationMs = 1500
+                        )
+                        hasAnimatedToCurrentLocation = true
+                        userInteractedWithMap = false // Reset interakcije
+                        lastInteractionTime = 0L // Reset timer
+                    }
                 }
             }
 
-            GoogleMap(
-                modifier = Modifier.fillMaxSize(),
-                cameraPositionState = cameraPositionState,
-                properties = MapProperties(isMyLocationEnabled = true),
-                uiSettings = MapUiSettings(myLocationButtonEnabled = true, zoomControlsEnabled = false)
-            ) {
-                // Clustering za POI markere - automatski grupise bliske markere
-                val clusterItems = remember(filteredPois) {
-                    filteredPois.map { poi ->
-                        PoiClusterItem(
-                            poi = poi,
-                            itemPosition = LatLng(poi.lat, poi.lng),
-                            itemTitle = poi.title,
-                            itemSnippet = poi.description
-                        )
-                    }
-                }
+            // Periodična provera da li treba vratiti kameru (svake 2 sekunde)
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(2000) // Provera svake 2 sekunde
 
-                Clustering(
-                    items = clusterItems,
-                    onClusterItemClick = { item ->
-                        selectedPoi = item.poi
-                        true
-                    }
-                    // Removed clusterItemContent - library will use default markers
-                    // This avoids the "Invalid applier" crash when using Marker inside clustering
-                )
+                    if (userInteractedWithMap && lastInteractionTime > 0L) {
+                        val currentTime = System.currentTimeMillis()
+                        val timeSinceLastInteraction = currentTime - lastInteractionTime
 
-                // Markeri za druge korisnike (plavi) - bez clustering-a
-                userLocations.forEach { userLoc ->
-                    if (userLoc.userId != currentUsername) {
-                        key(userLoc.userId) {
-                            Marker(
-                                state = MarkerState(position = LatLng(userLoc.latitude, userLoc.longitude)),
-                                title = "Korisnik: ${userLoc.userId}",
-                                snippet = "Online - ${(System.currentTimeMillis() - userLoc.timestamp) / 1000}s",
-                                icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
-                                    com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
-                                ),
-                                zIndex = 1f
+                        if (timeSinceLastInteraction > autoReturnDelayMs) {
+                            android.util.Log.d(
+                                "MapScreen",
+                                "⏰ AUTO-RETURN TRIGGERED! User inactive for ${timeSinceLastInteraction / 1000}s"
+                            )
+                            triggerAutoReturn++
+                        } else {
+                            android.util.Log.d(
+                                "MapScreen",
+                                "⏱️ Waiting for auto-return: ${timeSinceLastInteraction / 1000}s / ${autoReturnDelayMs / 1000}s"
                             )
                         }
                     }
                 }
             }
 
-            selectedPoi?.let { poi ->
-                Card(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(16.dp)
+            Box(modifier = Modifier.fillMaxSize()) {
+                GoogleMap(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraPositionState = cameraPositionState,
+                    properties = MapProperties(
+                        isMyLocationEnabled = true,
+                        isBuildingEnabled = false
+                    ),
+                    uiSettings = MapUiSettings(
+                        myLocationButtonEnabled = false,
+                        zoomControlsEnabled = true,
+                        mapToolbarEnabled = false,
+                        compassEnabled = false,
+                        indoorLevelPickerEnabled = false,
+                        rotationGesturesEnabled = true,
+                        scrollGesturesEnabled = true,
+                        tiltGesturesEnabled = false,
+                        zoomGesturesEnabled = true
+                    ),
+                    onMapLoaded = {
+                        android.util.Log.d("MapScreen", "Map loaded successfully")
+                    }
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        if (poi.imageUrl.isNotBlank()) {
-                            androidx.compose.foundation.Image(
-                                painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
-                                contentDescription = "POI fotografija",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(150.dp),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    // Detektuj kada se kamera pomeri (korisnik skroluje)
+                    LaunchedEffect(cameraPositionState.isMoving) {
+                        if (cameraPositionState.isMoving) {
+                            userInteractedWithMap = true
+                            lastInteractionTime = System.currentTimeMillis()
+                            android.util.Log.d(
+                                "MapScreen",
+                                "User interacted with map - auto-return timer reset"
                             )
-                            Spacer(Modifier.height(12.dp))
                         }
+                    }
 
-                        Text(poi.title, style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(poi.description, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Kategorija: ${poi.category} • Autor: ${poi.author}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-
-                        myLocation?.let { loc ->
-                            val distance = distanceMeters(
-                                GeoPoint(loc.latitude, loc.longitude),
-                                GeoPoint(poi.lat, poi.lng)
+                    // Clustering za POI markere
+                    val clusterItems = remember(filteredPois) {
+                        filteredPois.map { poi ->
+                            PoiClusterItem(
+                                poi = poi,
+                                itemPosition = LatLng(poi.lat, poi.lng),
+                                itemTitle = poi.title,
+                                itemSnippet = poi.description
                             )
-                            val username by viewModel.username.collectAsState()
-                            val hasAlreadyAnswered = username != null && poi.answeredBy.contains(username)
+                        }
+                    }
 
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Udaljenost: ${distance.toInt()}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (distance <= 50) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
+                    Clustering(
+                        items = clusterItems,
+                        onClusterItemClick = { item ->
+                            selectedPoi = item.poi
+                            true
+                        }
+                    )
 
-                            if (distance <= 50) {
-                                Spacer(Modifier.height(8.dp))
-
-                                if (hasAlreadyAnswered) {
-                                    Card(
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    // Markeri za druge korisnike (plavi)
+                    userLocations.forEach { userLoc ->
+                        if (userLoc.userId != currentUsername) {
+                            key(userLoc.userId) {
+                                Marker(
+                                    state = MarkerState(
+                                        position = LatLng(
+                                            userLoc.latitude,
+                                            userLoc.longitude
                                         )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(
-                                                "Već ste tačno odgovorili na ovaj kviz!",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Button(
-                                        onClick = { showQuizDialog = true },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Odgovori na kviz")
-                                    }
-                                }
-                            } else {
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Morate biti u blizini (50m) da otključate kviz",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    ),
+                                    title = "Korisnik: ${userLoc.userId}",
+                                    snippet = "Online - ${(System.currentTimeMillis() - userLoc.timestamp) / 1000}s",
+                                    icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
+                                        com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
+                                    ),
+                                    zIndex = 1f
                                 )
                             }
                         }
+                    }
+                }
 
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { selectedPoi = null },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Zatvori")
+                selectedPoi?.let { poi ->
+                    Card(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            if (poi.imageUrl.isNotBlank()) {
+                                androidx.compose.foundation.Image(
+                                    painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
+                                    contentDescription = "POI fotografija",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(150.dp),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                )
+                                Spacer(Modifier.height(12.dp))
+                            }
+
+                            Text(poi.title, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(poi.description, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Kategorija: ${poi.category} • Autor: ${poi.author}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+
+                            myLocation?.let { loc ->
+                                val distance = distanceMeters(
+                                    GeoPoint(loc.latitude, loc.longitude),
+                                    GeoPoint(poi.lat, poi.lng)
+                                )
+                                val username by viewModel.username.collectAsState()
+                                val hasAlreadyAnswered =
+                                    username != null && poi.answeredBy.contains(username)
+
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Udaljenost: ${distance.toInt()}m",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (distance <= 50) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                )
+
+                                if (distance <= 50) {
+                                    Spacer(Modifier.height(8.dp))
+
+                                    if (hasAlreadyAnswered) {
+                                        Card(
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(16.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(
+                                                    "Već ste tačno odgovorili na ovaj kviz!",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = { showQuizDialog = true },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Odgovori na kviz")
+                                        }
+                                    }
+                                } else {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "Morate biti u blizini (50m) da otključate kviz",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { selectedPoi = null },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Zatvori")
+                            }
                         }
                     }
                 }
-            }
 
-            if (selectedPoi == null && !showFilters) {
-                FloatingActionButton(
-                    onClick = { showFilters = true },
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = "Filteri")
+                if (selectedPoi == null && !showFilters) {
+                    FloatingActionButton(
+                        onClick = { showFilters = true },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(16.dp)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = "Filteri")
+                    }
                 }
-            }
 
-            if (showFilters) {
-                FilterPanel(
-                    viewModel = viewModel,
-                    filteredCount = filteredPois.size,
-                    totalCount = allPois.size,
-                    onDismiss = { showFilters = false },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                )
+                if (showFilters) {
+                    FilterPanel(
+                        viewModel = viewModel,
+                        filteredCount = filteredPois.size,
+                        totalCount = allPois.size,
+                        onDismiss = { showFilters = false },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    )
+                }
             }
         }
     }
@@ -418,7 +536,11 @@ fun QuizDialog(
                     onClick = {
                         if (username != null && userAnswer.isNotBlank()) {
                             isChecking = true
-                            viewModel.answerQuiz(poi.firestoreId, username!!, userAnswer) { correct ->
+                            viewModel.answerQuiz(
+                                poi.firestoreId,
+                                username!!,
+                                userAnswer
+                            ) { correct ->
                                 isChecking = false
                                 result = correct
                             }
