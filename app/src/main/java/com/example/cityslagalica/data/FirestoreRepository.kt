@@ -108,26 +108,38 @@ class FirestoreRepository {
 
     // Optimizovano leaderboard observing
     fun observeLeaderboard(): Flow<List<UserScoreEntity>> = callbackFlow {
+        Log.d(TAG, "📊 Setting up leaderboard listener...")
         val listener = usersCollection
             .orderBy("points", Query.Direction.DESCENDING)
-            .limit(100) // Limiti broj rezultata da ne učitava sve korisnike
+            .limit(20) // Top 20 korisnika
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e(TAG, "Error observing leaderboard", error)
+                    Log.e(TAG, "❌ Error observing leaderboard", error)
+                    Log.e(TAG, "Error message: ${error.message}")
+                    Log.e(TAG, "Error cause: ${error.cause}")
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
 
+                Log.d(TAG, "📊 Leaderboard snapshot received. Document count: ${snapshot?.documents?.size ?: 0}")
+
                 val users = snapshot?.documents?.mapNotNull { doc ->
                     try {
-                        doc.toObject(UserScoreEntity::class.java)
+                        Log.d(TAG, "Processing user document: ${doc.id}")
+                        val user = doc.toObject(UserScoreEntity::class.java)
+                        Log.d(TAG, "Parsed user: ${user?.username}, points: ${user?.points}")
+                        user
                     } catch (e: Exception) {
                         Log.e(TAG, "Error parsing user document ${doc.id}", e)
+                        Log.e(TAG, "Document data: ${doc.data}")
                         null
                     }
                 } ?: emptyList()
 
-                Log.d(TAG, "Leaderboard loaded: ${users.size} users from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
+                Log.d(TAG, "✅ Leaderboard loaded: ${users.size} users from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
+                users.forEach { user ->
+                    Log.d(TAG, "   - ${user.username}: ${user.points} points")
+                }
                 trySend(users)
             }
         awaitClose {
@@ -359,7 +371,8 @@ class FirestoreRepository {
                 }
                 val locations = snapshot?.documents?.mapNotNull { doc ->
                     try {
-                        val userId = doc.getString("userId") ?: ""
+                        val uid = doc.id
+                        val username = doc.getString("username") ?: uid
                         val latitude = doc.getDouble("latitude") ?: 0.0
                         val longitude = doc.getDouble("longitude") ?: 0.0
                         val timestamp = doc.getLong("timestamp") ?: 0L
@@ -371,8 +384,8 @@ class FirestoreRepository {
                         }
 
                         UserLocationEntity(
-                            userId = userId,
-                            username = doc.id, // Document ID is the user ID
+                            userId = uid,
+                            username = username,
                             latitude = latitude,
                             longitude = longitude,
                             timestamp = timestamp,

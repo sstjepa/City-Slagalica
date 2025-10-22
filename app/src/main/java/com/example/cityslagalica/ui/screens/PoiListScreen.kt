@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,12 +22,8 @@ import java.util.*
 @Composable
 fun PoiListScreen(viewModel: AppViewModel) {
     val filteredPois by viewModel.filteredPois.collectAsState()
-    val filterAuthor by viewModel.filterAuthor.collectAsState()
-    val filterCategory by viewModel.filterCategory.collectAsState()
-    val radiusMeters by viewModel.radiusMeters.collectAsState()
-    val filterByLastInteraction by viewModel.filterByLastInteraction.collectAsState()
-
-    var showFilterDialog by remember { mutableStateOf(false) }
+    val allPois by viewModel.allPois.collectAsState()
+    var showFilters by remember { mutableStateOf(false) }
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
 
     Scaffold(
@@ -36,112 +31,71 @@ fun PoiListScreen(viewModel: AppViewModel) {
             TopAppBar(
                 title = { Text("Lista Objekata (${filteredPois.size})") },
                 actions = {
-                    IconButton(onClick = { showFilterDialog = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Filteri")
+                    IconButton(onClick = { showFilters = !showFilters }) {
+                        Icon(
+                            if (showFilters) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (showFilters) "Zatvori filtere" else "Otvori filtere"
+                        )
                     }
                 }
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            if (filterAuthor.isNotBlank() || filterCategory.isNotBlank() || radiusMeters <= 1000) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (filterAuthor.isNotBlank()) {
-                        FilterChip(
-                            selected = true,
-                            onClick = { viewModel.updateFilterAuthor("") },
-                            label = { Text("Autor: $filterAuthor") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Ukloni filter",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                if (filteredPois.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                "Nema objekata koji odgovaraju filterima",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
                     }
-                    if (filterCategory.isNotBlank()) {
-                        FilterChip(
-                            selected = true,
-                            onClick = { viewModel.updateFilterCategory("") },
-                            label = { Text("Kategorija: $filterCategory") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Ukloni filter",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
-                    if (radiusMeters <= 1000) {
-                        FilterChip(
-                            selected = true,
-                            onClick = { viewModel.updateRadius(10000.0) },
-                            label = { Text("Radius: ${radiusMeters.toInt()}m") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Ukloni filter",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredPois, key = { it.firestoreId }) { poi ->
+                            PoiListItem(
+                                poi = poi,
+                                onClick = { selectedPoi = poi }
+                            )
+                        }
                     }
                 }
             }
 
-            if (filteredPois.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "Nema objekata koji odgovaraju filterima",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredPois, key = { it.firestoreId }) { poi ->
-                        PoiListItem(
-                            poi = poi,
-                            onClick = { selectedPoi = poi }
-                        )
-                    }
-                }
+            if (showFilters) {
+                PoiFilterPanel(
+                    viewModel = viewModel,
+                    filteredCount = filteredPois.size,
+                    totalCount = allPois.size,
+                    onDismiss = { showFilters = false },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                )
             }
         }
-    }
-
-    if (showFilterDialog) {
-        FilterDialog(
-            viewModel = viewModel,
-            onDismiss = { showFilterDialog = false }
-        )
     }
 
     selectedPoi?.let { poi ->
@@ -168,7 +122,6 @@ fun PoiListItem(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Fotografija POI-a ako postoji
             if (poi.imageUrl.isNotBlank()) {
                 androidx.compose.foundation.Image(
                     painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
@@ -216,7 +169,7 @@ fun PoiListItem(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Divider()
+                HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
 
                 Row(
@@ -275,167 +228,205 @@ fun PoiListItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FilterDialog(
+fun PoiFilterPanel(
     viewModel: AppViewModel,
-    onDismiss: () -> Unit
+    filteredCount: Int,
+    totalCount: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val filterAuthor by viewModel.filterAuthor.collectAsState()
     val filterCategory by viewModel.filterCategory.collectAsState()
+    val filterAuthor by viewModel.filterAuthor.collectAsState()
     val radiusMeters by viewModel.radiusMeters.collectAsState()
-    val filterByLastInteraction by viewModel.filterByLastInteraction.collectAsState()
-    val allPois by viewModel.allPois.collectAsState()
+    val uniqueAuthors by viewModel.uniqueAuthors.collectAsState()
+    val uniqueCategories by viewModel.uniqueCategories.collectAsState()
 
-    var localAuthor by remember { mutableStateOf(filterAuthor) }
-    var localCategory by remember { mutableStateOf(filterCategory) }
-    var localRadius by remember { mutableStateOf(radiusMeters) }
+    var expandedAuthor by remember { mutableStateOf(false) }
+    var expandedCategory by remember { mutableStateOf(false) }
+    var showAllRadius by remember { mutableStateOf(radiusMeters > 1000.0) }
 
-    val uniqueAuthors = remember(allPois) {
-        allPois.map { it.author }.distinct().sorted()
-    }
-    val uniqueCategories = remember(allPois) {
-        allPois.map { it.category }.distinct().sorted()
-    }
-
-    var authorMenuExpanded by remember { mutableStateOf(false) }
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Filteri") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+    Card(
+        modifier = modifier,
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = authorMenuExpanded,
-                    onExpandedChange = { authorMenuExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = localAuthor,
-                        onValueChange = { localAuthor = it },
-                        label = { Text("Autor") },
-                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = authorMenuExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
-                    )
+                Text(
+                    "Pretraživanje i filteri",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Zatvori")
+                }
+            }
 
-                    ExposedDropdownMenu(
-                        expanded = authorMenuExpanded,
-                        onDismissRequest = { authorMenuExpanded = false }
-                    ) {
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "Prikazano: $filteredCount od $totalCount lokacija",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            ExposedDropdownMenuBox(
+                expanded = expandedCategory,
+                onExpandedChange = { expandedCategory = it }
+            ) {
+                OutlinedTextField(
+                    value = filterCategory,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Filtriraj po kategoriji") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                )
+                ExposedDropdownMenu(
+                    expanded = expandedCategory,
+                    onDismissRequest = { expandedCategory = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Sve kategorije") },
+                        onClick = {
+                            viewModel.updateFilterCategory("")
+                            expandedCategory = false
+                        }
+                    )
+                    uniqueCategories.forEach { category ->
                         DropdownMenuItem(
-                            text = { Text("Svi autori") },
+                            text = { Text(category) },
                             onClick = {
-                                localAuthor = ""
-                                authorMenuExpanded = false
+                                viewModel.updateFilterCategory(category)
+                                expandedCategory = false
                             }
                         )
-                        uniqueAuthors.forEach { author ->
-                            DropdownMenuItem(
-                                text = { Text(author) },
-                                onClick = {
-                                    localAuthor = author
-                                    authorMenuExpanded = false
-                                }
-                            )
-                        }
                     }
                 }
+            }
 
-                ExposedDropdownMenuBox(
-                    expanded = categoryMenuExpanded,
-                    onExpandedChange = { categoryMenuExpanded = it }
+            Spacer(Modifier.height(8.dp))
+
+            ExposedDropdownMenuBox(
+                expanded = expandedAuthor,
+                onExpandedChange = { expandedAuthor = it }
+            ) {
+                OutlinedTextField(
+                    value = filterAuthor,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Filtriraj po autoru") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedAuthor) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                )
+                ExposedDropdownMenu(
+                    expanded = expandedAuthor,
+                    onDismissRequest = { expandedAuthor = false }
                 ) {
-                    OutlinedTextField(
-                        value = localCategory,
-                        onValueChange = { localCategory = it },
-                        label = { Text("Kategorija") },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(),
-                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+                    DropdownMenuItem(
+                        text = { Text("Svi autori") },
+                        onClick = {
+                            viewModel.updateFilterAuthor("")
+                            expandedAuthor = false
+                        }
                     )
-
-                    ExposedDropdownMenu(
-                        expanded = categoryMenuExpanded,
-                        onDismissRequest = { categoryMenuExpanded = false }
-                    ) {
+                    uniqueAuthors.forEach { author ->
                         DropdownMenuItem(
-                            text = { Text("Sve kategorije") },
+                            text = { Text(author) },
                             onClick = {
-                                localCategory = ""
-                                categoryMenuExpanded = false
+                                viewModel.updateFilterAuthor(author)
+                                expandedAuthor = false
                             }
                         )
-                        uniqueCategories.forEach { category ->
-                            DropdownMenuItem(
-                                text = { Text(category) },
-                                onClick = {
-                                    localCategory = category
-                                    categoryMenuExpanded = false
-                                }
-                            )
-                        }
                     }
                 }
+            }
 
-                Column {
-                    Text(
-                        "Radius: ${localRadius.toInt()}m",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Slider(
-                        value = localRadius.toFloat(),
-                        onValueChange = { localRadius = it.toDouble() },
-                        valueRange = 10f..1000f,
-                        steps = 99
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (showAllRadius) "Radijus: Prikaži sve" else "Radijus: ${radiusMeters.toInt()}m",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Prikaži sve", style = MaterialTheme.typography.bodySmall)
+                    Checkbox(
+                        checked = showAllRadius,
+                        onCheckedChange = { checked ->
+                            showAllRadius = checked
+                            if (checked) {
+                                viewModel.updateRadius(10000.0)
+                            } else {
+                                viewModel.updateRadius(500.0)
+                            }
+                        }
                     )
                 }
+            }
 
+            if (!showAllRadius) {
+                Slider(
+                    value = radiusMeters.toFloat(),
+                    onValueChange = { viewModel.updateRadius(it.toDouble()) },
+                    valueRange = 100f..1000f,
+                    steps = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Filtriraj po poslednjoj interakciji")
-                    Switch(
-                        checked = filterByLastInteraction,
-                        onCheckedChange = { viewModel.toggleFilterByLastInteraction() }
-                    )
+                    Text("100m", style = MaterialTheme.typography.bodySmall)
+                    Text("1000m", style = MaterialTheme.typography.bodySmall)
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                viewModel.updateFilterAuthor(localAuthor)
-                viewModel.updateFilterCategory(localCategory)
-                viewModel.updateRadius(localRadius)
-                onDismiss()
-            }) {
-                Text("Primeni")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                viewModel.updateFilterAuthor("")
-                viewModel.updateFilterCategory("")
-                viewModel.updateRadius(1000.0)
-                viewModel.updateFilterDateFrom(null)
-                viewModel.updateFilterDateTo(null)
-                onDismiss()
-            }) {
-                Text("Resetuj")
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.updateFilterCategory("")
+                        viewModel.updateFilterAuthor("")
+                        viewModel.updateRadius(10000.0)
+                        showAllRadius = true
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Obriši filtere")
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Primeni")
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -470,7 +461,7 @@ fun PoiDetailsDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
 
-                Divider()
+                HorizontalDivider()
 
                 DetailRow(icon = Icons.Default.Info, label = "Kategorija", value = poi.category)
                 DetailRow(icon = Icons.Default.Person, label = "Autor", value = poi.author)
@@ -478,7 +469,7 @@ fun PoiDetailsDialog(
                 DetailRow(icon = Icons.Default.Refresh, label = "Poslednja interakcija", value = formatDate(poi.lastInteractionAt))
                 DetailRow(icon = Icons.Default.Star, label = "Vrednost", value = "${poi.scoreValue} poena")
 
-                Divider()
+                HorizontalDivider()
 
                 Text(
                     text = "Kviz pitanje:",

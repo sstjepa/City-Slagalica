@@ -40,6 +40,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val _isAuthenticated = MutableStateFlow(auth.currentUser != null)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
+    // Current user ID
+    private val _currentUid = MutableStateFlow<String?>(FirebaseAuth.getInstance().currentUser?.uid)
+    val currentUid: StateFlow<String?> = _currentUid.asStateFlow()
+
     // Location permission
     private val _hasLocationPermission = MutableStateFlow(false)
     val hasLocationPermission: StateFlow<Boolean> = _hasLocationPermission.asStateFlow()
@@ -297,6 +301,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         try {
             auth.addAuthStateListener { firebaseAuth ->
                 _isAuthenticated.value = firebaseAuth.currentUser != null
+                _currentUid.value = firebaseAuth.currentUser?.uid
                 if (firebaseAuth.currentUser != null) {
                     // Sync username if needed
                     viewModelScope.launch {
@@ -336,11 +341,14 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
     private suspend fun sendLocationToFirestore(location: Location) {
         try {
-            val username = auth.currentUser?.displayName ?: auth.currentUser?.uid ?: return
+            val user = auth.currentUser ?: return
+            val uid = user.uid
+            val usernameForDisplay = user.displayName ?: uid
             val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
 
             val locationData = hashMapOf(
-                "userId" to username,
+                "userId" to uid, // canonical ID
+                "username" to usernameForDisplay, // for prikaz
                 "latitude" to location.latitude,
                 "longitude" to location.longitude,
                 "timestamp" to System.currentTimeMillis(),
@@ -348,10 +356,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
             )
 
             firestore.collection("user_locations")
-                .document(username)
+                .document(uid)
                 .set(locationData)
                 .addOnSuccessListener {
-                    Log.d(TAG, "✅ Location sent to Firestore: $username at ${location.latitude}, ${location.longitude}")
+                    Log.d(TAG, "✅ Location sent to Firestore: $uid at ${location.latitude}, ${location.longitude}")
                 }
                 .addOnFailureListener { e ->
                     Log.e(TAG, "❌ Failed to send location to Firestore", e)
@@ -369,11 +377,20 @@ class AppViewModel(private val context: Context) : ViewModel() {
                     if (task.isSuccessful) {
                         viewModelScope.launch {
                             try {
-                                auth.currentUser?.displayName?.let { repo.setUsername(it) }
+                                val user = auth.currentUser
+                                val uname = when {
+                                    !user?.displayName.isNullOrBlank() -> user!!.displayName!!
+                                    !email.isNullOrBlank() -> email.substringBefore('@')
+                                    else -> user?.uid ?: "unknown"
+                                }
+                                // Persist username locally for UI
+                                repo.setUsername(uname)
+                                // Ensure leaderboard doc exists
+                                repo.createUserIfMissing(uname)
                                 onResult(true, null)
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error after sign in", e)
-                                onResult(true, null) // Still successful login
+                                onResult(true, null) // login ok i ako perzistencija padne
                             }
                         }
                     } else {

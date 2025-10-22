@@ -49,7 +49,7 @@ fun MapScreen(
     val allPois by viewModel.allPois.collectAsState()
     val filteredPois by viewModel.filteredPois.collectAsState()
     val userLocations by viewModel.userLocations.collectAsState()
-    val currentUsername by viewModel.username.collectAsState()
+    val currentUid by viewModel.currentUid.collectAsState()
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
     var showQuizDialog by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
@@ -295,7 +295,7 @@ fun MapScreen(
 
                     // Markeri za druge korisnike (plavi)
                     userLocations.forEach { userLoc ->
-                        if (userLoc.userId != currentUsername) {
+                        if (currentUid == null || userLoc.userId != currentUid) {
                             key(userLoc.userId) {
                                 Marker(
                                     state = MarkerState(
@@ -304,7 +304,7 @@ fun MapScreen(
                                             userLoc.longitude
                                         )
                                     ),
-                                    title = "Korisnik: ${userLoc.userId}",
+                                    title = "Korisnik: ${userLoc.username}",
                                     snippet = "Online - ${(System.currentTimeMillis() - userLoc.timestamp) / 1000}s",
                                     icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
                                         com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
