@@ -95,23 +95,24 @@ class LocationTrackingWorker(
 
     private suspend fun sendLocationToFirebase(userId: String, location: Location) {
         try {
-            val username = auth.currentUser?.displayName ?: userId
+            val usernameDisplay = auth.currentUser?.displayName ?: userId
 
             val locationData = hashMapOf(
-                "userId" to username,
+                "userId" to userId,            // canonical UID
+                "username" to usernameDisplay, // human-readable
                 "latitude" to location.latitude,
                 "longitude" to location.longitude,
                 "timestamp" to System.currentTimeMillis(),
                 "accuracy" to location.accuracy.toDouble()
             )
 
-            // Optimizacija: koristi set sa merge umesto obične set operacije
+            // Use UID as document id to match security rules
             firestore.collection("user_locations")
-                .document(username)
+                .document(userId)
                 .set(locationData)
                 .await()
 
-            Log.d(TAG, "Location sent to Firebase for user: $username")
+            Log.d(TAG, "Location sent to Firebase for user: $userId")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send location to Firebase", e)
             throw e // Propagiraj error za retry logiku
