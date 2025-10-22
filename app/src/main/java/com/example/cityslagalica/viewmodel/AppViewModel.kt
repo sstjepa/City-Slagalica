@@ -315,6 +315,50 @@ class AppViewModel(private val context: Context) : ViewModel() {
         } catch (e: Exception) {
             Log.e(TAG, "Error setting up auth listener", e)
         }
+
+        // Automatski šalji lokaciju u Firestore svaki put kada se promeni
+        viewModelScope.launch {
+            myLocation
+                .debounce(3000) // Čekaj 3 sekunde između slanja da ne spamujemo
+                .filterNotNull()
+                .collect { location ->
+                    try {
+                        val currentUser = auth.currentUser
+                        if (currentUser != null && _hasLocationPermission.value) {
+                            sendLocationToFirestore(location)
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error sending location to Firestore", e)
+                    }
+                }
+        }
+    }
+
+    private suspend fun sendLocationToFirestore(location: Location) {
+        try {
+            val username = auth.currentUser?.displayName ?: auth.currentUser?.uid ?: return
+            val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+
+            val locationData = hashMapOf(
+                "userId" to username,
+                "latitude" to location.latitude,
+                "longitude" to location.longitude,
+                "timestamp" to System.currentTimeMillis(),
+                "accuracy" to location.accuracy.toDouble()
+            )
+
+            firestore.collection("user_locations")
+                .document(username)
+                .set(locationData)
+                .addOnSuccessListener {
+                    Log.d(TAG, "✅ Location sent to Firestore: $username at ${location.latitude}, ${location.longitude}")
+                }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "❌ Failed to send location to Firestore", e)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in sendLocationToFirestore", e)
+        }
     }
 
     // Authentication methods
@@ -480,8 +524,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
     fun onNotificationPermissionResult(granted: Boolean) {
         _hasNotificationPermission.value = granted
         if (granted) {
-            // Schedule periodic work for location tracking
-            val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(15, TimeUnit.MINUTES)
+            // Schedule periodic work for location tracking - svaki 5 minuta (bilo 15)
+            val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(5, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)

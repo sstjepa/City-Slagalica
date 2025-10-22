@@ -247,7 +247,7 @@ fun MapScreen(
                         isBuildingEnabled = false
                     ),
                     uiSettings = MapUiSettings(
-                        myLocationButtonEnabled = false,
+                        myLocationButtonEnabled = true,
                         zoomControlsEnabled = true,
                         mapToolbarEnabled = false,
                         compassEnabled = false,
