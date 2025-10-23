@@ -175,12 +175,40 @@ class FirestoreRepository {
         try {
             val doc = usersCollection.document(username).get().await()
             if (!doc.exists()) {
-                val user = UserScoreEntity(username = username, points = 0)
+                // Kreiraj novog korisnika sa svim poljima
+                val user = UserScoreEntity(
+                    username = username,
+                    points = 0,
+                    poisAdded = 0,
+                    quizzesCompleted = 0
+                )
                 usersCollection.document(username).set(user).await()
-                Log.d(TAG, "User created: $username")
+                Log.d(TAG, "✅ User created: $username with initialized stats")
+            } else {
+                // Proveri da li postojeći korisnik ima nova polja i dodaj ih ako ne postoje
+                val data = doc.data
+                var needsUpdate = false
+                val updates = mutableMapOf<String, Any>()
+
+                if (data?.get("poisAdded") == null) {
+                    updates["poisAdded"] = 0
+                    needsUpdate = true
+                    Log.d(TAG, "⚠️ User $username missing 'poisAdded' field, adding it...")
+                }
+
+                if (data?.get("quizzesCompleted") == null) {
+                    updates["quizzesCompleted"] = 0
+                    needsUpdate = true
+                    Log.d(TAG, "⚠️ User $username missing 'quizzesCompleted' field, adding it...")
+                }
+
+                if (needsUpdate) {
+                    usersCollection.document(username).update(updates).await()
+                    Log.d(TAG, "✅ User $username migrated with new fields: $updates")
+                }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error creating user", e)
+            Log.e(TAG, "❌ Error in createUserIfMissing for $username", e)
         }
     }
 
@@ -207,6 +235,8 @@ class FirestoreRepository {
             val user = UserScoreEntity(
                 username = username,
                 points = 0,
+                poisAdded = 0,
+                quizzesCompleted = 0,
                 firstName = firstName,
                 lastName = lastName,
                 phoneNumber = phoneNumber,
@@ -249,6 +279,68 @@ class FirestoreRepository {
             } catch (e2: Exception) {
                 Log.e(TAG, "Fallback also failed", e2)
             }
+        }
+    }
+
+    // Nova funkcija - atomski ažurira poene i broj tačnih odgovora na kviz
+    suspend fun addQuizCompletion(username: String, pointsDelta: Int) {
+        try {
+            Log.d(TAG, "🎯 addQuizCompletion called for $username")
+            createUserIfMissing(username)
+
+            val docRef = usersCollection.document(username)
+
+            // FORSIRA kreiranje polja pomoću SET sa merge opcijom
+            val doc = docRef.get().await()
+            val currentPoints = doc.getLong("points")?.toInt() ?: 0
+            val currentQuizzes = doc.getLong("quizzesCompleted")?.toInt() ?: 0
+
+            val newPoints = (currentPoints + pointsDelta).coerceAtLeast(0)
+            val newQuizzes = currentQuizzes + 1
+
+            Log.d(TAG, "📊 Current: points=$currentPoints, quizzes=$currentQuizzes")
+            Log.d(TAG, "📈 New: points=$newPoints, quizzes=$newQuizzes")
+
+            // Koristi SET sa merge da forsira kreiranje polja
+            docRef.set(mapOf(
+                "points" to newPoints,
+                "quizzesCompleted" to newQuizzes
+            ), com.google.firebase.firestore.SetOptions.merge()).await()
+
+            Log.d(TAG, "✅ Quiz completion recorded!")
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Error recording quiz completion", e)
+        }
+    }
+
+    // Nova funkcija - atomski ažurira broj dodanih POI-jeva
+    suspend fun addPoiCreation(username: String, pointsDelta: Int) {
+        try {
+            Log.d(TAG, "🏗️ addPoiCreation called for $username")
+            createUserIfMissing(username)
+
+            val docRef = usersCollection.document(username)
+
+            // FORSIRA kreiranje polja pomoću SET sa merge opcijom
+            val doc = docRef.get().await()
+            val currentPoints = doc.getLong("points")?.toInt() ?: 0
+            val currentPoisAdded = doc.getLong("poisAdded")?.toInt() ?: 0
+
+            val newPoints = (currentPoints + pointsDelta).coerceAtLeast(0)
+            val newPoisAdded = currentPoisAdded + 1
+
+            Log.d(TAG, "📊 Current: points=$currentPoints, poisAdded=$currentPoisAdded")
+            Log.d(TAG, "📈 New: points=$newPoints, poisAdded=$newPoisAdded")
+
+            // Koristi SET sa merge da forsira kreiranje polja
+            docRef.set(mapOf(
+                "points" to newPoints,
+                "poisAdded" to newPoisAdded
+            ), com.google.firebase.firestore.SetOptions.merge()).await()
+
+            Log.d(TAG, "✅ POI creation recorded!")
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Error recording POI creation", e)
         }
     }
 

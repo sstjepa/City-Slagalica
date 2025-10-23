@@ -293,9 +293,21 @@ fun MapScreen(
                         }
                     )
 
-                    // Markeri za druge korisnike (plavi)
-                    userLocations.forEach { userLoc ->
-                        if (currentUid == null || userLoc.userId != currentUid) {
+                    // Markeri za druge korisnike (plavi) - prikazuj samo aktivne (novije od 5 minuta)
+                    val currentTime = System.currentTimeMillis()
+                    val fiveMinutesAgo = currentTime - (5 * 60 * 1000) // 5 minuta u milisekundama
+
+                    userLocations
+                        .filter { userLoc ->
+                            // Filtriraj: 1) nije trenutni korisnik, 2) novija lokacija od 5 min
+                            (currentUid == null || userLoc.userId != currentUid) &&
+                            userLoc.timestamp >= fiveMinutesAgo
+                        }
+                        .forEach { userLoc ->
+                            // Izračunaj koliko je minuta prošlo
+                            val minutesAgo = ((currentTime - userLoc.timestamp) / 1000 / 60).toInt()
+                            val timeText = if (minutesAgo == 0) "upravo" else "pre $minutesAgo min"
+
                             key(userLoc.userId) {
                                 Marker(
                                     state = MarkerState(
@@ -305,6 +317,7 @@ fun MapScreen(
                                         )
                                     ),
                                     title = "Korisnik: ${userLoc.username}",
+                                    snippet = "Poslednja lokacija: $timeText",
                                     icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
                                         com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
                                     ),
@@ -312,7 +325,6 @@ fun MapScreen(
                                 )
                             }
                         }
-                    }
                 }
 
                 selectedPoi?.let { poi ->
