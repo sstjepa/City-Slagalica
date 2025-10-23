@@ -48,4 +48,11 @@ class UserPrefs(private val context: Context) {
             null
         }
     }
+
+    suspend fun clearLastLocation() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_LAST_LATITUDE)
+            prefs.remove(KEY_LAST_LONGITUDE)
+        }
+    }
 }

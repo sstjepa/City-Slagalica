@@ -264,23 +264,31 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Optimizovana statistika korisnika - sa caching-om
     val userStats: StateFlow<UserStats?> = username.flatMapLatest { user ->
         if (user != null) {
-            combine(
-                repo.observeLeaderboard(),
-                allPois
-            ) { scores, pois ->
+            // Prati leaderboard, ali traži samo trenutnog korisnika
+            repo.observeLeaderboard().map { scores ->
                 try {
                     val userScore = scores.find { it.username == user }
-                    val poisByUser = pois.count { it.author == user }
-                    UserStats(
-                        points = userScore?.points ?: 0,
-                        poisAdded = poisByUser,
-                        quizzesCompleted = (userScore?.points ?: 0) / 10
-                    )
+                    if (userScore != null) {
+                        Log.d(TAG, "📊 User stats updated: ${userScore.username} - ${userScore.points} points, ${userScore.poisAdded} POIs, ${userScore.quizzesCompleted} quizzes")
+                        UserStats(
+                            points = userScore.points,
+                            poisAdded = userScore.poisAdded,
+                            quizzesCompleted = userScore.quizzesCompleted
+                        )
+                    } else {
+                        // Ako korisnik nije u top 20, učitaj direktno iz Firestore-a
+                        Log.d(TAG, "📊 User not in top 20, fetching directly...")
+                        viewModelScope.launch {
+                            repo.getUserData(user)?.let { userData ->
+                                Log.d(TAG, "📊 User data fetched: ${userData.poisAdded} POIs, ${userData.quizzesCompleted} quizzes")
+                            }
+                        }
+                        UserStats()
+                    }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error calculating user stats", e)
+                    Log.e(TAG, "Error loading user stats", e)
                     UserStats()
                 }
             }
@@ -465,14 +473,44 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
     fun signOut() {
         try {
-            auth.signOut()
+            // Prvo obriši lokaciju iz Firestore-a
+            val currentUser = auth.currentUser
+            if (currentUser != null) {
+                val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                firestore.collection("user_locations")
+                    .document(currentUser.uid)
+                    .delete()
+                    .addOnSuccessListener {
+                        Log.d(TAG, "✅ User location removed from Firestore")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "❌ Failed to remove user location from Firestore", e)
+                    }
+            }
+
+            // Očisti sve lokalne podatke
             viewModelScope.launch {
                 try {
                     repo.setUsername("")
+                    _myLocation.value = null
+                    notifiedPois.clear()
+
+                    // Obriši sačuvanu poslednju lokaciju kamere
+                    repo.clearLastSavedLocation()
+
+                    Log.d(TAG, "✅ Local data cleared on sign out")
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error clearing username on sign out", e)
+                    Log.e(TAG, "Error clearing data on sign out", e)
                 }
             }
+
+            // Onda se izloguj iz Firebase-a
+            auth.signOut()
+
+            // Zaustavi location tracking worker
+            workManager.cancelUniqueWork(LOCATION_WORK_NAME)
+
+            Log.d(TAG, "✅ User signed out successfully")
         } catch (e: Exception) {
             Log.e(TAG, "Error signing out", e)
         }

@@ -34,7 +34,8 @@ class Repository private constructor(context: Context) {
         try {
             val poiId = firestore.addPoi(poi)
             ensureUser(poi.author)
-            firestore.addPoints(poi.author, 5)
+            // Koristi novu funkciju koja ažuruje i poene i broj dodanih POI-jeva
+            firestore.addPoiCreation(poi.author, 5)
         } catch (e: Exception) {
             Log.e(TAG, "Error adding POI", e)
             throw e
@@ -74,7 +75,8 @@ class Repository private constructor(context: Context) {
             if (correct) {
                 Log.d(TAG, "✓ CORRECT ANSWER! Adding ${poi.scoreValue} points to $username")
                 ensureUser(username)
-                firestore.addPoints(username, poi.scoreValue)
+                // Koristi novu funkciju koja ažurira i poene i broj tačnih odgovora
+                firestore.addQuizCompletion(username, poi.scoreValue)
 
                 val updatedAnsweredBy = poi.answeredBy + username
                 Log.d(TAG, "Updating answeredBy list from ${poi.answeredBy} to $updatedAnsweredBy")
@@ -108,6 +110,9 @@ class Repository private constructor(context: Context) {
     fun observeUsername() = userPrefs.username
 
     fun observeUserLocations(): Flow<List<UserLocationEntity>> = firestore.observeUserLocations()
+
+    // Nova funkcija - direktno prati korisnika iz Firestore-a
+    fun observeUser(username: String): Flow<UserScoreEntity?> = firestore.observeUser(username)
 
     suspend fun createUserIfMissing(username: String) = ensureUser(username)
 
@@ -190,6 +195,15 @@ class Repository private constructor(context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error getting last location", e)
             null
+        }
+    }
+
+    suspend fun clearLastSavedLocation() {
+        try {
+            userPrefs.clearLastLocation()
+            Log.d(TAG, "Last saved location cleared")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error clearing last location", e)
         }
     }
 }

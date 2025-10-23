@@ -27,16 +27,32 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 @Composable
 fun ProfileScreen(viewModel: AppViewModel) {
     val username by viewModel.username.collectAsState()
-    val userStats by viewModel.userStats.collectAsState()
+    var userData by remember { mutableStateOf<UserScoreEntity?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
-    var userData by remember { mutableStateOf<UserScoreEntity?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(username) {
+    // Funkcija za učitavanje podataka
+    fun loadUserData() {
         username?.let { user ->
+            isLoading = true
             viewModel.getUserData(user) { data ->
                 userData = data
+                isLoading = false
             }
+        }
+    }
+
+    // Učitaj podatke pri prvom učitavanju
+    LaunchedEffect(username) {
+        loadUserData()
+    }
+
+    // Osvežavaj podatke svake 3 sekunde dok je ekran aktivan
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(3000) // Osvežavanje na svake 3 sekunde
+            loadUserData()
         }
     }
 
@@ -141,7 +157,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "${userStats?.points ?: 0} poena",
+                            text = "${userData?.points ?: 0} poena",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -162,7 +178,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             StatCard(
                 icon = Icons.Default.Place,
                 title = "Dodato lokacija",
-                value = "${userStats?.poisAdded ?: 0}",
+                value = "${userData?.poisAdded ?: 0}",
                 color = MaterialTheme.colorScheme.primary
             )
 
@@ -171,7 +187,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             StatCard(
                 icon = Icons.Default.Check,
                 title = "Tačnih odgovora",
-                value = "${userStats?.quizzesCompleted ?: 0}",
+                value = "${userData?.quizzesCompleted ?: 0}",
                 color = MaterialTheme.colorScheme.tertiary
             )
 
