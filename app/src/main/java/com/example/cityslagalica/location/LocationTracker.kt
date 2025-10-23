@@ -31,7 +31,6 @@ class LocationTracker(context: Context) {
             Log.e(TAG, "Failed to get last location", e)
         }
 
-        // Optimizovano: PRIORITY_BALANCED_POWER_ACCURACY umesto HIGH_ACCURACY
         val request = LocationRequest.Builder(
             Priority.PRIORITY_BALANCED_POWER_ACCURACY,
             5_000L // Update na svakih 5 sekundi

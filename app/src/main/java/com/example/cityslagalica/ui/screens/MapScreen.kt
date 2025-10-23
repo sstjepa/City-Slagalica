@@ -305,7 +305,6 @@ fun MapScreen(
                                         )
                                     ),
                                     title = "Korisnik: ${userLoc.username}",
-                                    snippet = "Online - ${(System.currentTimeMillis() - userLoc.timestamp) / 1000}s",
                                     icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
                                         com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
                                     ),
