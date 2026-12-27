@@ -2,25 +2,30 @@ package com.example.cityslagalica.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,11 +45,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,12 +58,16 @@ import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.data.UserLocationEntity
 import com.example.cityslagalica.ui.components.CircleButton
 import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FilterSheet
+import com.example.cityslagalica.ui.components.FullScreenMessage
 import com.example.cityslagalica.ui.components.PlaceDetails
 import com.example.cityslagalica.ui.components.PlaceSearchField
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.QuizSheet
-import com.example.cityslagalica.ui.components.TextLink
+import com.example.cityslagalica.ui.components.ScreenInsets
+import com.example.cityslagalica.ui.components.ScreenMargin
+import com.example.cityslagalica.ui.theme.softShadow
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
 import com.example.cityslagalica.viewmodel.AppViewModel
@@ -113,32 +122,24 @@ fun MapScreen(
                 Text("Telefon će vam javiti kad priđete mestu čije pitanje još niste rešili.", style = MaterialTheme.typography.bodyLarge)
             },
             confirmButton = {
-                TextLink("Uključi", onClick = {
+                DialogButton("Uključi", onClick = {
                     showPermissionDialog = false
                     askLocationPermission()
                 })
             },
-            dismissButton = { TextLink("Ne sada", onClick = { showPermissionDialog = false }) }
+            dismissButton = { DialogButton("Ne sada", onClick = { showPermissionDialog = false }) }
         )
     }
 
     if (hasPermission) {
         PlacesMap(viewModel, isVisible, placesAdded, bottomPadding)
     } else {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        FullScreenMessage(
+            "Gde se nalazite?",
+            "Mapa prikazuje mesta oko vas, a pitanje se otključava kad do mesta dođete.",
+            bottomPadding
         ) {
-            Text("Gde se nalazite?", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "Mapa prikazuje mesta oko vas, a pitanje se otključava kad do mesta dođete.",
-                Modifier.padding(top = 8.dp, bottom = 24.dp).widthIn(max = 360.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            PrimaryButton("Dozvoli lokaciju", askLocationPermission, Modifier.widthIn(max = 360.dp))
+            PrimaryButton("Dozvoli lokaciju", askLocationPermission)
         }
     }
 }
@@ -154,6 +155,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
     val filter by viewModel.filter.collectAsState()
     val userLocations by viewModel.userLocations.collectAsStateWithLifecycle()
     val uid by viewModel.currentUid.collectAsState()
+    val isDark = isSystemInDarkTheme()
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showQuiz by remember { mutableStateOf(false) }
@@ -175,8 +177,10 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
     val icons = MaterialTheme.colorScheme.let { colors ->
         remember(colors.primary) { MarkerIcons(context, colors.primary, colors.surface) }
     }
-    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp // ispod pretrage
-    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val topPadding = ScreenInsets.asPaddingValues().calculateTopPadding() + 64.dp // ispod pretrage
+    val window = LocalWindowInfo.current.containerSize
+    val windowHeight = with(density) { window.height.toDp() }
+    var cardOrigin by remember { mutableStateOf(TransformOrigin(.5f, 0f)) }
     var cardHeight by remember { mutableIntStateOf(0) }
     BackHandler(enabled = isVisible && selected != null) { selectedId = null }
 
@@ -201,16 +205,17 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
     Box(Modifier.fillMaxSize()) {
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
+            contentDescription = "Mapa sa mestima",
             cameraPositionState = camera,
             contentPadding = PaddingValues(
                 top = topPadding,
                 bottom = bottomPadding + if (selected == null) 0.dp else with(density) { cardHeight.toDp() }
             ),
-            properties = remember {
+            properties = remember(isDark) {
                 MapProperties(
                     isMyLocationEnabled = true,
                     isBuildingEnabled = false,
-                    mapStyleOptions = MapStyleOptions(QUIET_MAP)
+                    mapStyleOptions = MapStyleOptions(if (isDark) DARK_MAP else QUIET_MAP)
                 )
             },
             uiSettings = remember {
@@ -228,7 +233,12 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
             PlaceMarkers(
                 items = remember(filteredPois, uid) { filteredPois.map { PlaceItem(it, isSolved = uid in it.answeredBy) } },
                 icons = icons,
-                onPlaceClick = { selectedId = it.poi.firestoreId },
+                onPlaceClick = { place ->
+                    camera.projection?.toScreenLocation(place.position)?.let {
+                        cardOrigin = TransformOrigin((it.x.toFloat() / window.width).coerceIn(0f, 1f), 0f)
+                    }
+                    selectedId = place.poi.firestoreId
+                },
                 onGroupClick = { position ->
                     scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(position, camera.position.zoom + 2), 300) }
                 }
@@ -238,8 +248,8 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
 
         Row(
             Modifier
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .windowInsetsPadding(ScreenInsets)
+                .padding(horizontal = ScreenMargin, vertical = 8.dp)
                 .widthIn(max = ContentMaxWidth)
                 .align(Alignment.TopCenter),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -249,9 +259,9 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                 onFilterChange = viewModel::updateFilter,
                 onOpenFilters = { showFilters = true },
                 color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).softShadow(CircleShape)
             )
-            CircleButton(R.drawable.ic_locate, "Moja lokacija", onClick = {
+            CircleButton(R.drawable.ic_locate, "Moja lokacija", isFloating = true, onClick = {
                 selectedId = null
                 returnToUser = true
             })
@@ -263,16 +273,19 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
         AnimatedVisibility(
             visible = selected != null,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding - 16.dp),
-            enter = slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(160)),
-            exit = slideOutVertically(tween(180)) { it / 3 } + fadeOut(tween(140))
+            // Kartica se širi od oznake koja je dodirnuta, i može da se vrati na pola puta
+            enter = scaleIn(spring(stiffness = Spring.StiffnessMediumLow), initialScale = .88f, transformOrigin = cardOrigin) + fadeIn(tween(140)),
+            exit = scaleOut(spring(stiffness = Spring.StiffnessMedium), targetScale = .92f, transformOrigin = cardOrigin) + fadeOut(tween(120))
         ) {
             shown?.let { poi ->
                 Surface(
                     Modifier
                         .onSizeChanged { cardHeight = it.height }
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .padding(8.dp)
                         .widthIn(max = ContentMaxWidth)
                         .fillMaxWidth()
+                        .softShadow(MaterialTheme.shapes.extraLarge)
                         .heightIn(max = minOf(windowHeight * .62f, windowHeight - topPadding - bottomPadding)),
                     shape = MaterialTheme.shapes.extraLarge
                 ) {
@@ -285,7 +298,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                         onUnlocked = { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) },
                         onAnswer = { showQuiz = true },
                         onClose = { selectedId = null },
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(horizontal = ScreenMargin - 8.dp, vertical = 12.dp) // sadržaj na istoj liniji kao pretraga
                     )
                 }
             }
@@ -412,7 +425,7 @@ private fun PlayerMarkers(players: List<UserLocationEntity>, icons: MarkerIcons)
                 state = rememberUpdatedMarkerState(position = LatLng(player.latitude, player.longitude)),
                 contentDescription = "Igrač ${player.username}",
                 title = player.username,
-                snippet = if (minutes == 0L) "Ovde je sada" else "Ovde pre $minutes min",
+                snippet = if (minutes == 0L) "Ovde je sada" else "Ovde pre $minutes\u00A0min",
                 icon = icons.player(player.username),
                 anchor = Offset(.5f, .5f),
                 zIndex = 1f
@@ -425,4 +438,15 @@ private fun PlayerMarkers(players: List<UserLocationEntity>, icons: MarkerIcons)
 private const val QUIET_MAP = """[
   {"featureType": "poi.business", "stylers": [{"visibility": "off"}]},
   {"featureType": "transit", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]}
+]"""
+
+private const val DARK_MAP = """[
+  {"elementType": "geometry", "stylers": [{"color": "#121113"}]},
+  {"elementType": "labels.text.fill", "stylers": [{"color": "#A9A6AF"}]},
+  {"elementType": "labels.text.stroke", "stylers": [{"color": "#121113"}]},
+  {"elementType": "labels.icon", "stylers": [{"visibility": "off"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#302E33"}]},
+  {"featureType": "poi.park", "elementType": "geometry", "stylers": [{"color": "#17211A"}]},
+  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#0E1826"}]},
+  {"featureType": "poi.business", "stylers": [{"visibility": "off"}]}
 ]"""

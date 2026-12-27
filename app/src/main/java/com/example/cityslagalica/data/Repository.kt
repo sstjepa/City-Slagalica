@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.example.cityslagalica.util.compressPhoto
+import com.example.cityslagalica.util.encodePreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 
@@ -56,16 +57,18 @@ class Repository private constructor(private val context: Context) {
     suspend fun createProfile(username: String, details: PrivateProfile) =
         firestore.createProfile(username, details)
 
-    suspend fun updateProfile(uid: String, details: PrivateProfile?, photoUri: Uri?) {
-        val photoUrl = photoUri?.let { uploadPhoto(it, "user_photos/$uid/profile.jpg") }
-        firestore.updateProfile(uid, details, photoUrl)
+    suspend fun updateDetails(uid: String, details: PrivateProfile) = firestore.updateDetails(uid, details)
+
+    suspend fun updatePhoto(uid: String, photoUri: Uri) {
+        val url = firestore.uploadPhoto("user_photos/$uid/profile.jpg", compressPhoto(context, photoUri))
+        firestore.updatePhoto(uid, url)
     }
 
-    suspend fun uploadPoiImage(uid: String, imageUri: Uri): String =
-        uploadPhoto(imageUri, "poi_photos/$uid/${System.currentTimeMillis()}.jpg")
-
-    private suspend fun uploadPhoto(uri: Uri, path: String): String =
-        firestore.uploadPhoto(path, compressPhoto(context, uri))
+    /** Vraća adresu fotografije i njen mutan pregled. */
+    suspend fun uploadPoiImage(uid: String, imageUri: Uri): Pair<String, String> {
+        val jpeg = compressPhoto(context, imageUri)
+        return firestore.uploadPhoto("poi_photos/$uid/${System.currentTimeMillis()}.jpg", jpeg) to encodePreview(jpeg)
+    }
 
     // Funkcije za čuvanje i dobijanje poslednje lokacije
     suspend fun saveLastLocation(latitude: Double, longitude: Double) {

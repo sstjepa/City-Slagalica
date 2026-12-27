@@ -1,8 +1,10 @@
 package com.example.cityslagalica.data
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.firestore.DocumentId
 
 /** Deo profila koji vide svi igrači. */
+@Immutable
 data class UserScoreEntity(
     @DocumentId val uid: String = "",
     val username: String = "",

@@ -79,7 +79,7 @@ private fun Option(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = ScreenMargin),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

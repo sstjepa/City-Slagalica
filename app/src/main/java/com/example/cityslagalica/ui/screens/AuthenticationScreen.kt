@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,12 +53,18 @@ import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.GoogleButton
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.MessageSlot
 import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.RowDivider
+import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
+import com.example.cityslagalica.ui.theme.pressHighlight
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.util.missingPasswordRules
 import com.example.cityslagalica.viewmodel.AppViewModel
+
+private enum class Pending { Form, Google }
 
 @Composable
 fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
@@ -71,7 +78,7 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
     var lastName by rememberSaveable { mutableStateOf("") }
     var phoneNumber by rememberSaveable { mutableStateOf("") }
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Pending?>(null) } // dugme koje čeka odgovor servera
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val pickPhoto = rememberPhotoPicker(canRemove = photo != null) { photo = it }
@@ -86,12 +93,12 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
     }
 
     val onResult = { success: Boolean, message: String? ->
-        isLoading = false
+        pending = null
         if (!success) error = message
     }
 
     fun submit() {
-        if (isLoading) return
+        if (pending != null) return
         focusManager.clearFocus()
         notice = null
         error = when {
@@ -99,12 +106,11 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
             !showProfileFields -> null
             !isValidUsername(username.trim()) -> "Korisničko ime mora imati 3 do 20 slova, brojeva, crtica ili donjih crta"
             googleName == null && firstName.isBlank() -> "Unesite ime"
-            googleName == null && lastName.isBlank() -> "Unesite prezime"
             missingPassword.isNotEmpty() -> "Lozinka ne ispunjava sve uslove"
             else -> null
         }
         if (error != null) return
-        isLoading = true
+        pending = Pending.Form
         if (!showProfileFields) {
             viewModel.signIn(email.trim(), password, onResult)
             return
@@ -130,11 +136,11 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                 .widthIn(max = 440.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+                .padding(horizontal = ScreenMargin, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             if (!showProfileFields) {
-                Image(painterResource(R.drawable.logo), null, Modifier.padding(top = 24.dp).size(88.dp))
+                Image(painterResource(R.drawable.logo), "Logo: slagalica kojoj se pridružuje novi deo", Modifier.padding(top = 24.dp).size(88.dp))
             }
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -159,11 +165,13 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
             if (!needsProfile) {
                 GoogleButton(
                     onClick = {
-                        isLoading = true
-                        error = null
-                        viewModel.signInWithGoogle(context, onResult)
+                        if (pending == null) {
+                            pending = Pending.Google
+                            error = null
+                            viewModel.signInWithGoogle(context, onResult)
+                        }
                     },
-                    enabled = !isLoading
+                    isPending = pending == Pending.Google
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Hairline(Modifier.weight(1f))
@@ -173,74 +181,69 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
             }
 
             if (showProfileFields) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(photo?.toString().orEmpty(), username, 60.dp)
                     TextLink(if (photo == null) "Dodaj fotografiju" else "Promeni fotografiju", pickPhoto)
                 }
             }
 
             val next = KeyboardOptions(imeAction = ImeAction.Next)
-            Group {
-                if (showProfileFields) {
-                    FieldRow(
-                        "Korisničko ime", username, { username = it },
-                        keyboardOptions = if (googleName != null) KeyboardOptions(imeAction = ImeAction.Done) else next,
-                        keyboardActions = KeyboardActions(onDone = { submit() })
-                    )
+            Column {
+                Group {
+                    if (showProfileFields) {
+                        FieldRow(
+                            "Korisničko ime", username, { username = it },
+                            keyboardOptions = if (googleName != null) KeyboardOptions(imeAction = ImeAction.Done) else next,
+                            keyboardActions = KeyboardActions(onDone = { submit() })
+                        )
+                    }
+                    if (showProfileFields && googleName == null) {
+                        val names = next.copy(capitalization = KeyboardCapitalization.Words)
+                        RowDivider()
+                        FieldRow("Ime", firstName, { firstName = it }, contentType = ContentType.PersonFirstName, keyboardOptions = names)
+                        RowDivider()
+                        FieldRow("Prezime (neobavezno)", lastName, { lastName = it }, contentType = ContentType.PersonLastName, keyboardOptions = names)
+                        RowDivider()
+                        FieldRow(
+                            "Telefon (neobavezno)", phoneNumber, { phoneNumber = it },
+                            contentType = ContentType.PhoneNumber,
+                            keyboardOptions = next.copy(keyboardType = KeyboardType.Phone)
+                        )
+                    }
+                    if (!needsProfile) {
+                        if (showProfileFields) RowDivider()
+                        FieldRow(
+                            "Email", email, { email = it },
+                            contentType = ContentType.EmailAddress,
+                            keyboardOptions = next.copy(keyboardType = KeyboardType.Email)
+                        )
+                        RowDivider()
+                        PasswordRow(password, { password = it }, isNew = !isLogin, onDone = ::submit)
+                    }
                 }
-                if (showProfileFields && googleName == null) {
-                    val names = next.copy(capitalization = KeyboardCapitalization.Words)
-                    Divider()
-                    FieldRow("Ime", firstName, { firstName = it }, contentType = ContentType.PersonFirstName, keyboardOptions = names)
-                    Divider()
-                    FieldRow("Prezime", lastName, { lastName = it }, contentType = ContentType.PersonLastName, keyboardOptions = names)
-                    Divider()
-                    FieldRow(
-                        "Telefon", phoneNumber, { phoneNumber = it }, "Neobavezno",
-                        contentType = ContentType.PhoneNumber,
-                        keyboardOptions = next.copy(keyboardType = KeyboardType.Phone)
-                    )
-                }
-                if (!needsProfile) {
-                    if (showProfileFields) Divider()
-                    FieldRow(
-                        "Email", email, { email = it },
-                        contentType = ContentType.EmailAddress,
-                        keyboardOptions = next.copy(keyboardType = KeyboardType.Email)
-                    )
-                    Divider()
-                    PasswordRow(password, { password = it }, isNew = !isLogin, onDone = ::submit)
-                }
-            }
 
-            if (missingPassword.isNotEmpty() && password.isNotEmpty()) {
-                Text(
-                    "Lozinki još treba: ${missingPassword.joinToString()}",
-                    Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                val passwordHint = "Lozinki još treba: ${missingPassword.joinToString()}"
+                    .takeIf { missingPassword.isNotEmpty() && password.isNotEmpty() }
+                MessageSlot(error ?: notice ?: passwordHint, isError = error != null)
+
+                PrimaryButton(
+                    text = when {
+                        needsProfile -> "Počni"
+                        isLogin -> "Prijavi se"
+                        else -> "Napravi nalog"
+                    },
+                    onClick = ::submit,
+                    pendingText = when {
+                        needsProfile -> "Čuva se"
+                        isLogin -> "Prijavljivanje"
+                        else -> "Pravi se nalog"
+                    },
+                    isPending = pending == Pending.Form
                 )
             }
-            (error ?: notice)?.let {
-                Text(
-                    it,
-                    Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                )
-            }
 
-            PrimaryButton(
-                text = when {
-                    needsProfile -> "Počni"
-                    isLogin -> "Prijavi se"
-                    else -> "Napravi nalog"
-                },
-                onClick = ::submit,
-                isLoading = isLoading
-            )
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // Kad ne stanu u jedan red, druga veza prelazi ispod prve
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextLink(
                     when {
                         needsProfile -> "Odjavi se"
@@ -266,9 +269,6 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
 }
 
 @Composable
-private fun Divider() = Hairline(Modifier.padding(start = 16.dp))
-
-@Composable
 private fun PasswordRow(password: String, onChange: (String) -> Unit, isNew: Boolean, onDone: () -> Unit) {
     var isVisible by remember { mutableStateOf(false) }
     FieldRow(
@@ -280,9 +280,9 @@ private fun PasswordRow(password: String, onChange: (String) -> Unit, isNew: Boo
     ) {
         Box(
             Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button) { isVisible = !isVisible }
+                .clickable(interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Button) { isVisible = !isVisible }
                 .semantics { contentDescription = if (isVisible) "Sakrij lozinku" else "Prikaži lozinku" },
             contentAlignment = Alignment.Center
         ) {

@@ -1,5 +1,8 @@
 package com.example.cityslagalica.data
 
+import androidx.compose.runtime.Immutable
+
+@Immutable // sa novim podacima se crtaju samo redovi koji su se promenili
 data class PoiEntity(
     val firestoreId: String = "",
     val title: String = "",
@@ -10,6 +13,7 @@ data class PoiEntity(
     val category: String = "general",
     val quizQuestion: String = "",
     val imageUrl: String = "",
+    val imagePreview: String = "", // sićušna slika u Base64, vidi util/Photo.kt
     val createdAt: Long = System.currentTimeMillis(),
     val lastInteractionAt: Long = System.currentTimeMillis(),
     val scoreValue: Int = 10,

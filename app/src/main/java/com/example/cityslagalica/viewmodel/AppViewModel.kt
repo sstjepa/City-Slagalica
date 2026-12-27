@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.Location
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
@@ -21,6 +22,8 @@ import com.example.cityslagalica.location.LocationTracker
 import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.PoiFilter
+import com.example.cityslagalica.util.distanceMeters
+import com.example.cityslagalica.util.formatDistance
 import com.example.cityslagalica.worker.LocationTrackingWorker
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
@@ -30,16 +33,18 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.functions.FirebaseFunctionsException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.TimeUnit
 
 sealed interface Session {
     /** Korisnik je prijavljen od ranije, a profil još nije učitan. */
@@ -49,6 +54,10 @@ sealed interface Session {
     data object NeedsProfile : Session
     data class Ready(val user: UserScoreEntity) : Session
 }
+
+/** Red u listi mesta. [distance] je tekst, pa se red menja tek kad se promeni ono što piše u njemu. */
+@Immutable
+data class NearbyPlace(val poi: PoiEntity, val distance: String?)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class AppViewModel(private val context: Context) : ViewModel() {
@@ -162,6 +171,26 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Najbliže mesto je prvo, a bez GPS-a najnovije. */
+    val nearbyPlaces: StateFlow<List<NearbyPlace>?> = combine(filteredPois, myLocation) { pois, location ->
+        val here = location?.let { GeoPoint(it.latitude, it.longitude) }
+        if (here == null) pois?.map { NearbyPlace(it, null) }
+        else pois?.map { it to distanceMeters(here, GeoPoint(it.lat, it.lng)) }
+            ?.sortedBy { (_, meters) -> meters }
+            ?.map { (poi, meters) -> NearbyPlace(poi, formatDistance(meters)) }
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Poruke o onome što nije uspelo u pozadini, kad je ekran sa kog je krenulo već zatvoren. */
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    /** Nova slika profila sa telefona, dok ne stigne na server. */
+    private val _newPhoto = MutableStateFlow<Uri?>(null)
+    val newPhoto: StateFlow<Uri?> = _newPhoto.asStateFlow()
+
     // Leaderboard from Firestore, null dok se ne učita. Učitava se odmah, da ekran ne bi čekao server
     val leaderboard: StateFlow<List<UserScoreEntity>?> = whileSignedIn { repo.observeLeaderboard() }
         .catch { e ->
@@ -176,6 +205,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
             val uid = it.currentUser?.uid
             if (uid == currentUid.value) return@addAuthStateListener
             _currentUid.value = uid
+            _newPhoto.value = null
             updateLocationWork()
         }
 
@@ -317,8 +347,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
             // Slika nije obavezna: ako slanje ne uspe, korisnik je dodaje kasnije kroz izmenu profila
             val uid = auth.currentUser?.uid
             if (photoUri != null && uid != null) {
-                runCatching { repo.updateProfile(uid, details = null, photoUri) }
-                    .onFailure { Log.e(TAG, "Error uploading user photo", it) }
+                uploadProfilePhoto(uid, photoUri)
             }
         }
     }
@@ -347,8 +376,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             // Lokacija mora da se obriše pre odjave, posle nje više nemamo pravo upisa
-            repo.userPrefs.setShareLocation(false)
-            removeMyLocation()
+            if (shareLocation.value) {
+                repo.userPrefs.setShareLocation(false)
+                removeMyLocation()
+            }
 
             auth.signOut()
             runCatching { google.forgetAccount() }
@@ -492,8 +523,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
         viewModelScope.launch {
             try {
                 val uid = auth.currentUser?.uid ?: return@launch
-                val imageUrl = try {
-                    imageUri?.let { repo.uploadPoiImage(uid, it) }.orEmpty()
+                val (imageUrl, imagePreview) = try {
+                    imageUri?.let { repo.uploadPoiImage(uid, it) } ?: ("" to "")
                 } catch (e: Exception) {
                     Log.e(TAG, "Error uploading POI image", e)
                     onResult(false, "Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
@@ -507,7 +538,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
                     lng = lng,
                     category = category.trim().ifBlank { "opšte" },
                     quizQuestion = question.trim(),
-                    imageUrl = imageUrl
+                    imageUrl = imageUrl,
+                    imagePreview = imagePreview
                 )
                 repo.addPoi(poi, quizAnswer = answer.trim())
 
@@ -530,16 +562,32 @@ class AppViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    fun updateProfile(details: PrivateProfile, photoUri: Uri?, onResult: (Boolean, String?) -> Unit) {
+    /** Izmena se vidi odmah, a server je prima u pozadini. Ako je odbije, vraća se staro i stiže poruka. */
+    fun updateProfile(details: PrivateProfile, photoUri: Uri?) {
+        val uid = auth.currentUser?.uid ?: return
         viewModelScope.launch {
             try {
-                val uid = auth.currentUser?.uid ?: return@launch
-                repo.updateProfile(uid, details, photoUri)
-                onResult(true, null)
+                repo.updateDetails(uid, details)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating profile", e)
-                onResult(false, "Izmene nisu sačuvane. Proverite internet i pokušajte ponovo.")
+                _messages.send("Izmene profila nisu sačuvane")
             }
+        }
+        if (photoUri != null) viewModelScope.launch { uploadProfilePhoto(uid, photoUri) }
+    }
+
+    private suspend fun uploadProfilePhoto(uid: String, photoUri: Uri) {
+        _newPhoto.value = photoUri
+        try {
+            repo.updatePhoto(uid, photoUri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error uploading user photo", e)
+            _newPhoto.value = null
+            _messages.send("Fotografija nije poslata, dodajte je ponovo u profilu")
         }
     }
 

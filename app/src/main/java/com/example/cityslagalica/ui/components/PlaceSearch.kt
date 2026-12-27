@@ -5,6 +5,8 @@ package com.example.cityslagalica.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +35,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +54,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.R
+import com.example.cityslagalica.ui.theme.focusRing
+import com.example.cityslagalica.ui.theme.pressHighlight
+import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.util.PoiFilter
 import com.example.cityslagalica.util.formatDistance
 
@@ -64,8 +70,10 @@ fun PlaceSearchField(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val source = remember { MutableInteractionSource() }
+    val isFocused by source.collectIsFocusedAsState()
     Row(
-        modifier.clip(CircleShape).background(color).heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
+        modifier.focusRing(isFocused, CircleShape).background(color, CircleShape).heightIn(min = 48.dp).padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -79,7 +87,8 @@ fun PlaceSearchField(
             placeholder = "Pretraga",
             modifier = Modifier.weight(1f).padding(vertical = 10.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions { focusManager.clearFocus() }
+            keyboardActions = KeyboardActions { focusManager.clearFocus() },
+            interactionSource = source
         )
         if (filter.query.isNotEmpty()) {
             IconTarget(R.drawable.ic_close, "Obriši pretragu") { onFilterChange(filter.copy(query = "")) }
@@ -94,13 +103,13 @@ private fun IconTarget(icon: Int, description: String, isOn: Boolean = false, on
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(if (isOn) colors.primaryContainer else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
+        if (isOn) Box(Modifier.size(38.dp).background(colors.primaryContainer, CircleShape))
         Icon(painterResource(icon), contentDescription = null, Modifier.size(20.dp), if (isOn) colors.onPrimaryContainer else colors.primary)
     }
 }
@@ -120,7 +129,7 @@ fun FilterSheet(
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = ScreenMargin)
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
@@ -135,7 +144,7 @@ fun FilterSheet(
 
             val isNearby = filter.radiusMeters <= MAX_RADIUS
             // Vrednost se pamti ovde, da klizač prati prst i kad je lista mesta duga
-            var radius by remember { mutableStateOf(if (isNearby) filter.radiusMeters.toFloat() else 500f) }
+            var radius by remember { mutableFloatStateOf(if (isNearby) filter.radiusMeters.toFloat() else 500f) }
             Row(
                 Modifier
                     .padding(top = 20.dp)
@@ -149,7 +158,7 @@ fun FilterSheet(
                 Text(
                     if (isNearby) "Najviše ${formatDistance(radius.toDouble())} od mene" else "Samo blizu mene",
                     Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium.tabular()
                 )
                 AccentSwitch(isNearby)
             }
@@ -182,29 +191,32 @@ fun AccentSwitch(checked: Boolean) = Switch(
         checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
         checkedThumbColor = Color.White,
         uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-        uncheckedThumbColor = Color.White,
+        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
         uncheckedBorderColor = MaterialTheme.colorScheme.outline
     )
 )
 
 @Composable
 private fun Choice(title: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Text(title, Modifier.padding(top = 20.dp, bottom = 10.dp), style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, Modifier.padding(top = 20.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         (listOf("") + options).forEach { option ->
             val isSelected = option == selected
             val colors = MaterialTheme.colorScheme
             Surface(
+                Modifier.minimumInteractiveComponentSize(),
                 shape = CircleShape,
                 color = if (isSelected) colors.primaryContainer else Color.Transparent,
                 contentColor = if (isSelected) colors.onPrimaryContainer else colors.primary,
                 border = if (isSelected) null else BorderStroke(1.dp, colors.outline)
             ) {
-                Text(
+                OneLineText(
                     option.ifEmpty { "Sve" }.replaceFirstChar(Char::uppercase).takeIf { title == "Kategorija" } ?: option.ifEmpty { "Svi" },
                     Modifier
-                        .selectable(isSelected, role = Role.RadioButton) { onSelect(option) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .selectable(
+                            isSelected, interactionSource = null, indication = pressHighlight(CircleShape), role = Role.RadioButton
+                        ) { onSelect(option) }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelMedium
                 )
             }

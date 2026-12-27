@@ -8,21 +8,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -35,8 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,11 +47,17 @@ import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.ui.components.AccentSwitch
 import com.example.cityslagalica.ui.components.Avatar
 import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.Group
-import com.example.cityslagalica.ui.components.Hairline
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.PuzzleBoard
+import com.example.cityslagalica.ui.components.RowDivider
+import com.example.cityslagalica.ui.components.ScreenMargin
+import com.example.cityslagalica.ui.components.ScreenSurface
+import com.example.cityslagalica.ui.components.Skeleton
+import com.example.cityslagalica.ui.components.SkeletonBlock
+import com.example.cityslagalica.ui.components.SkeletonRows
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.ui.theme.tabular
@@ -64,31 +72,31 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val pois by viewModel.allPois.collectAsState()
     val leaderboard by viewModel.leaderboard.collectAsState()
     val shareLocation by viewModel.shareLocation.collectAsState()
+    val newPhoto by viewModel.newPhoto.collectAsState()
     var showSignOut by remember { mutableStateOf(false) }
     var showEdit by rememberSaveable { mutableStateOf(false) }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        if (user == null) return@Surface
-        Box(Modifier.statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    ScreenSurface {
+        if (user == null) {
+            ProfileSkeleton()
+        } else {
             Column(
                 Modifier
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = bottomPadding),
+                    .padding(start = ScreenMargin, end = ScreenMargin, top = 24.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Row(
-                    Modifier.padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Avatar(user.photoUrl, user.username, 60.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val photo = newPhoto?.toString() ?: user.photoUrl
+                    Avatar(photo, user.username, AVATAR_SIZE, "Vaša fotografija".takeIf { photo.isNotBlank() })
                     Column(Modifier.weight(1f)) {
                         Text(
                             user.username,
                             style = MaterialTheme.typography.headlineMedium,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                         val rank = leaderboard.orEmpty().indexOfFirst { it.uid == user.uid } + 1
@@ -104,10 +112,11 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
 
                 val places = pois.orEmpty()
                 if (places.isNotEmpty()) Group {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Bottom) {
-                        Text("Vaša slagalica", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.padding(16.dp)) {
+                        Text("Vaša slagalica", Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${places.count { user.uid in it.answeredBy }} od ${places.size} mesta",
+                            "${places.count { user.uid in it.answeredBy }} od ${places.size}\u00A0mesta",
+                            Modifier.alignByBaseline(),
                             style = MaterialTheme.typography.bodyMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -115,10 +124,12 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                     PuzzleBoard(places, user.uid, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
                 }
 
-                Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Stat(user.points, "poena", Modifier.weight(1f))
-                    Stat(user.quizzesCompleted, "tačnih odgovora", Modifier.weight(1f))
-                    Stat(user.poisAdded, "dodatih mesta", Modifier.weight(1f))
+                Group {
+                    Stat("Poeni", user.points)
+                    RowDivider()
+                    Stat("Tačni odgovori", user.quizzesCompleted)
+                    RowDivider()
+                    Stat("Dodata mesta", user.poisAdded)
                 }
 
                 Group {
@@ -143,8 +154,8 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                 }
 
                 Group {
-                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5 poena, a tačan odgovor 10. Rang lista se menja odmah.")
-                    Hairline(Modifier.padding(start = 16.dp))
+                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5\u00A0poena, a tačan odgovor 10. Rang lista se menja odmah.")
+                    RowDivider()
                     Info(
                         "Pravila",
                         "Pitanje mora da ima tačan odgovor koji se vidi ili sazna na licu mesta. " +
@@ -167,7 +178,6 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
 
                 Text(
                     "Verzija ${BuildConfig.VERSION_NAME}",
-                    Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -176,7 +186,7 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     }
 
     details?.takeIf { showEdit && user != null }?.let {
-        EditProfileSheet(viewModel, user!!.photoUrl, user.username, it, onDismiss = { showEdit = false })
+        EditProfileSheet(viewModel, newPhoto?.toString() ?: user!!.photoUrl, user!!.username, it, onDismiss = { showEdit = false })
     }
 
     if (showSignOut) {
@@ -185,21 +195,35 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
             title = { Text("Odjava") },
             text = { Text("Poeni i rešena mesta ostaju sačuvani na vašem nalogu.", style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
-                TextLink("Odjavi se", onClick = {
+                DialogButton("Odjavi se", onClick = {
                     showSignOut = false
                     viewModel.signOut()
                 })
             },
-            dismissButton = { TextLink("Otkaži", onClick = { showSignOut = false }) }
+            dismissButton = { DialogButton("Otkaži", onClick = { showSignOut = false }) }
         )
     }
 }
 
+private val AVATAR_SIZE = 60.dp
+
 @Composable
-private fun Stat(value: Int, label: String, modifier: Modifier) {
-    Column(modifier) {
-        Text("$value", style = MaterialTheme.typography.headlineMedium.tabular())
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ProfileSkeleton() = Skeleton(Modifier.widthIn(max = ContentMaxWidth).padding(horizontal = ScreenMargin, vertical = 24.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SkeletonRows(1, AVATAR_SIZE, CircleShape, AVATAR_SIZE, margin = 0.dp)
+        SkeletonBlock(Modifier.fillMaxWidth().height(260.dp), MaterialTheme.shapes.large)
+        SkeletonBlock(Modifier.fillMaxWidth().height(156.dp), MaterialTheme.shapes.large)
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: Int) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp).semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text("$value", style = MaterialTheme.typography.titleMedium.tabular(), textAlign = TextAlign.End)
     }
 }
 
@@ -224,67 +248,50 @@ private fun EditProfileSheet(
     var lastName by rememberSaveable { mutableStateOf(details.lastName) }
     var phoneNumber by rememberSaveable { mutableStateOf(details.phoneNumber) }
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     val pickPhoto = rememberPhotoPicker(canRemove = photo != null) { photo = it }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!isSaving) onDismiss() },
+        onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = ScreenMargin)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Text("Izmena profila", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineMedium)
-            Row(
-                Modifier.padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Avatar(photo?.toString() ?: photoUrl, username, 60.dp)
-                TextLink("Promeni fotografiju", pickPhoto)
+            Text("Izmena profila", style = MaterialTheme.typography.headlineMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(photo?.toString() ?: photoUrl, username, AVATAR_SIZE)
+                TextLink(if (photo == null && photoUrl.isBlank()) "Dodaj fotografiju" else "Promeni fotografiju", pickPhoto)
             }
             Group {
                 val next = KeyboardOptions(imeAction = ImeAction.Next)
                 FieldRow("Ime", firstName, { firstName = it }, keyboardOptions = next)
-                Hairline(Modifier.padding(start = 16.dp))
-                FieldRow("Prezime", lastName, { lastName = it }, keyboardOptions = next)
-                Hairline(Modifier.padding(start = 16.dp))
+                RowDivider()
+                FieldRow("Prezime (neobavezno)", lastName, { lastName = it }, keyboardOptions = next)
+                RowDivider()
                 FieldRow(
-                    "Telefon", phoneNumber, { phoneNumber = it }, "Neobavezno",
+                    "Telefon (neobavezno)", phoneNumber, { phoneNumber = it },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done)
                 )
             }
             Text(
                 "Ime, prezime i telefon vidite samo vi",
-                Modifier.padding(horizontal = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            error?.let {
-                Text(it, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            }
             PrimaryButton(
-                "Sačuvaj",
+                "Sačuvaj izmene",
                 onClick = {
-                    isSaving = true
-                    error = null
-                    viewModel.updateProfile(
-                        PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim()), photo
-                    ) { success, message ->
-                        isSaving = false
-                        if (success) onDismiss() else error = message
-                    }
+                    viewModel.updateProfile(PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim()), photo)
+                    onDismiss()
                 },
-                enabled = firstName.isNotBlank(),
-                isLoading = isSaving
+                enabled = firstName.isNotBlank()
             )
         }
     }

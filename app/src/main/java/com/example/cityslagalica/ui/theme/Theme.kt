@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cityslagalica.R
@@ -29,64 +30,68 @@ import com.example.cityslagalica.R
  * Jedna akcent boja, za sve što može da se dodirne i ni za šta drugo:
  *   primary          tekst, ikonice i oznake na mapi
  *   primaryContainer popunjena dugmad (u tamnoj temi malo tamnija, da beli tekst ostane čitljiv)
+ *
+ * Sve ljubičaste i sive imaju istu nijansu (OKLCH hue 305) i razlikuju se samo po svetlini i zasićenju.
+ * outline je ivica kontrole i mora da se vidi (3:1), a outlineVariant je samo linija između redova.
+ * Nijansu i kontrast proverava ThemeColorsTest.
  */
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF5B2488),
     onPrimary = Color.White,
     primaryContainer = Color(0xFF5B2488),
     onPrimaryContainer = Color.White,
-    secondaryContainer = Color(0xFFF0E9F6),
-    onSecondaryContainer = Color(0xFF1D1D1F),
-    background = Color(0xFFF5F5F7),
-    onBackground = Color(0xFF1D1D1F),
+    secondaryContainer = Color(0xFFEFE9F7),
+    onSecondaryContainer = Color(0xFF1E1D1F),
+    background = Color(0xFFF6F5F7),
+    onBackground = Color(0xFF1E1D1F),
     surface = Color.White,
-    onSurface = Color(0xFF1D1D1F),
-    surfaceVariant = Color(0xFFE8E8ED),
-    onSurfaceVariant = Color(0xFF636366),
+    onSurface = Color(0xFF1E1D1F),
+    surfaceVariant = Color(0xFFE9E7EC),
+    onSurfaceVariant = Color(0xFF616063),
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color.White,
     surfaceContainer = Color.White,
     surfaceContainerHigh = Color.White,
-    surfaceContainerHighest = Color(0xFFE8E8ED),
+    surfaceContainerHighest = Color(0xFFE9E7EC),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFF1D1D1F),
-    inverseOnSurface = Color(0xFFF5F5F7),
-    outline = Color(0xFFD2D2D7),
-    outlineVariant = Color(0xFFE0E0E0),
-    error = Color(0xFFD70015),
+    inverseSurface = Color(0xFF1E1D1F),
+    inverseOnSurface = Color(0xFFF6F5F7),
+    outline = Color(0xFF848287),
+    outlineVariant = Color(0xFFE1DFE3),
+    error = Color(0xFFD00014),
     onError = Color.White
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFBE94EA),
+internal val DarkColors = darkColorScheme(
+    primary = Color(0xFFBD95EB),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF7A3DB3),
+    primaryContainer = Color(0xFF7B3CB2),
     onPrimaryContainer = Color.White,
-    secondaryContainer = Color(0xFF2B1C3A),
-    onSecondaryContainer = Color(0xFFF5F5F7),
+    secondaryContainer = Color(0xFF2B1D3A),
+    onSecondaryContainer = Color(0xFFF6F5F7),
     background = Color.Black,
-    onBackground = Color(0xFFF5F5F7),
-    surface = Color(0xFF1C1C1E),
-    onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFFA1A1A6),
-    surfaceContainerLowest = Color(0xFF1C1C1E),
-    surfaceContainerLow = Color(0xFF1C1C1E),
-    surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF1C1C1E),
-    surfaceContainerHighest = Color(0xFF2C2C2E),
+    onBackground = Color(0xFFF6F5F7),
+    surface = Color(0xFF1D1C1E),
+    onSurface = Color(0xFFF6F5F7),
+    surfaceVariant = Color(0xFF2D2C2E),
+    onSurfaceVariant = Color(0xFFA5A3A8),
+    surfaceContainerLowest = Color(0xFF1D1C1E),
+    surfaceContainerLow = Color(0xFF1D1C1E),
+    surfaceContainer = Color(0xFF1D1C1E),
+    surfaceContainerHigh = Color(0xFF1D1C1E),
+    surfaceContainerHighest = Color(0xFF2D2C2E),
     surfaceTint = Color.Transparent,
-    inverseSurface = Color(0xFFF5F5F7),
-    inverseOnSurface = Color(0xFF1D1D1F),
-    outline = Color(0xFF48484A),
-    outlineVariant = Color(0xFF38383A),
+    inverseSurface = Color(0xFFF6F5F7),
+    inverseOnSurface = Color(0xFF1E1D1F),
+    outline = Color(0xFF7A787D),
+    outlineVariant = Color(0xFF39383A),
     error = Color(0xFFFF6961),
     onError = Color.Black
 )
 
 // Isti fajl za sve: Inter menja debljinu, a za krupne naslove ima i poseban, zbijeniji crtež (opsz)
 private fun inter(opticalSize: Float) = FontFamily(
-    listOf(FontWeight.Normal, FontWeight.SemiBold).map { weight ->
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { weight ->
         Font(
             R.font.inter,
             weight,
@@ -112,7 +117,9 @@ private fun style(
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
-    letterSpacing = tracking.sp
+    letterSpacing = tracking.sp,
+    // Naslovi se dele na podjednake redove, a pasus ne ostavlja jednu reč samu u poslednjem
+    lineBreak = if (family == InterDisplay) LineBreak.Heading else LineBreak.Paragraph
 )
 
 private val AppTypography = Typography(
@@ -123,11 +130,11 @@ private val AppTypography = Typography(
     titleLarge = style(22, 28, FontWeight.SemiBold, -0.2, InterDisplay),
     titleMedium = style(17, 22, FontWeight.SemiBold, -0.2),
     bodyLarge = style(17, 24, tracking = -0.2),
-    bodyMedium = style(15, 20, tracking = -0.1),
+    bodyMedium = style(15, 21),
     bodySmall = style(13, 18),
     labelLarge = style(17, 22, FontWeight.SemiBold, -0.2),
-    labelMedium = style(15, 20, tracking = -0.1),
-    labelSmall = style(11, 14)
+    labelMedium = style(15, 21),
+    labelSmall = style(11, 14, FontWeight.Medium, 0.1) // najsitniji tekst je deblji
 )
 
 /** Cifre iste širine, da brojevi u koloni stoje jedan ispod drugog. */
@@ -136,8 +143,9 @@ fun TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CityTheme(content: @Composable () -> Unit) {
+    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = colors,
         typography = AppTypography,
         shapes = Shapes(
             small = RoundedCornerShape(10.dp),
@@ -147,7 +155,7 @@ fun CityTheme(content: @Composable () -> Unit) {
         )
     ) {
         CompositionLocalProvider(
-            LocalIndication provides PressHighlight,
+            LocalIndication provides PressHighlight(colors.primary, colors.surface),
             LocalRippleConfiguration provides null,
             content = content
         )

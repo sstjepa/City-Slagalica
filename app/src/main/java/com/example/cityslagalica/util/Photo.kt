@@ -2,11 +2,16 @@ package com.example.cityslagalica.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.scale
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 private const val MAX_SIDE = 1600f
 
@@ -24,4 +29,26 @@ suspend fun compressPhoto(context: Context, uri: Uri): ByteArray = withContext(D
         }
     }
     ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+}
+
+private const val PREVIEW_SIDE = 24f
+
+/** The photo in at most 24 px, as Base64. Around 1 KB, so it travels with the place and shows before the photo loads. */
+fun encodePreview(jpeg: ByteArray): String {
+    val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = 8 })
+    val scale = PREVIEW_SIDE / maxOf(photo.width, photo.height)
+    val small = photo.scale((photo.width * scale).toInt().coerceAtLeast(1), (photo.height * scale).toInt().coerceAtLeast(1))
+    val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
+    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+}
+
+fun decodePreview(preview: String): ImageBitmap? = try {
+    val bytes = Base64.decode(preview, Base64.DEFAULT)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    // A few bytes can claim to be a huge image, and it would take all the memory
+    if (bounds.outWidth !in 1..64 || bounds.outHeight !in 1..64) null
+    else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+} catch (_: IllegalArgumentException) {
+    null
 }

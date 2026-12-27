@@ -1,6 +1,7 @@
 package com.example.cityslagalica.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,6 +41,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.cityslagalica.data.PoiEntity
+import com.example.cityslagalica.util.decodePreview
+import kotlinx.coroutines.delay
 
 /** Ivice jednog dela: 1 je ispupčenje, -1 udubljenje, 0 ravna ivica. */
 data class PieceEdges(val top: Int, val right: Int, val bottom: Int, val left: Int)
@@ -108,6 +118,11 @@ private const val MAX_PIECES = 24
 /** Svako mesto je jedan deo slagalice. Fotografija se vidi tek kad je pitanje rešeno. */
 @Composable
 fun PuzzleBoard(places: List<PoiEntity>, uid: String?, modifier: Modifier = Modifier) {
+    // Delovi se slažu jedan za drugim samo prvi put
+    var isAssembled by rememberSaveable { mutableStateOf(false) }
+    val assemble = remember { !isAssembled }
+    LaunchedEffect(Unit) { isAssembled = true }
+
     val (solved, unsolved) = places.partition { uid in it.answeredBy }
     val shown = if (places.size <= MAX_PIECES) places.sortedBy { it.createdAt } else (solved + unsolved).take(MAX_PIECES)
     val rows = (shown.size + COLUMNS - 1) / COLUMNS
@@ -145,32 +160,50 @@ fun PuzzleBoard(places: List<PoiEntity>, uid: String?, modifier: Modifier = Modi
                 val isSolved = uid in place.answeredBy
                 Box(
                     Modifier
+                        .staggered(index, assemble)
                         .offset(body * (column - TAB), body * (row - TAB))
                         .size(body * (1 + 2 * TAB))
                         .clip(shape)
                         .background(if (isSolved) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant)
                         .border(1.5.dp, MaterialTheme.colorScheme.surface, shape)
                 ) {
-                    if (isSolved && place.imageUrl.isNotBlank()) PlacePhoto(place.imageUrl, Modifier.fillMaxSize())
+                    if (isSolved && place.imageUrl.isNotBlank()) PlacePhoto(place, Modifier.fillMaxSize())
                 }
             }
         }
     }
 }
 
-/** Fotografija mesta, a ako je nema, miran deo slagalice umesto praznine. */
+/** Koliko traje prelaz sa mutnog pregleda na pravu sliku. */
+const val PHOTO_FADE_MS = 220
+
+/**
+ * Fotografija mesta, a ako je nema, miran deo slagalice umesto praznine. Mesto za nju zadaje [modifier],
+ * a dok ne stigne sa servera, na njemu je mutan pregled iz [PoiEntity.imagePreview].
+ */
 @Composable
-fun PlacePhoto(url: String, modifier: Modifier = Modifier, description: String? = null) {
+fun PlacePhoto(place: PoiEntity, modifier: Modifier = Modifier, description: String? = null) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
-        if (url.isNotBlank()) {
+        if (place.imageUrl.isNotBlank()) {
+            var isLoaded by remember(place.imageUrl) { mutableStateOf(false) }
+            var showPreview by remember(place.imageUrl) { mutableStateOf(true) }
+            val preview = remember(place.imagePreview) { decodePreview(place.imagePreview) }
+            if (preview != null && showPreview) {
+                Image(preview, contentDescription = null, Modifier.fillMaxSize().blur(8.dp), contentScale = ContentScale.Crop)
+            }
             AsyncImage(
-                model = url,
+                model = place.imageUrl,
                 contentDescription = description,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { isLoaded = true },
                 contentScale = ContentScale.Crop
             )
+            if (isLoaded) LaunchedEffect(place.imageUrl) {
+                delay(PHOTO_FADE_MS + 50L) // pregled ostaje ispod dok se prava slika ne pojavi do kraja
+                showPreview = false
+            }
         } else {
-            val color = MaterialTheme.colorScheme.outline
+            val color = MaterialTheme.colorScheme.outlineVariant
             Canvas(Modifier.fillMaxSize()) {
                 val body = size.minDimension * .4f
                 val piece = Path().apply {

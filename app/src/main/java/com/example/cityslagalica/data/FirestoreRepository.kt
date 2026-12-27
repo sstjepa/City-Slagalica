@@ -79,7 +79,8 @@ class FirestoreRepository {
             "quizAnswer" to quizAnswer,
             "lat" to poi.lat,
             "lng" to poi.lng,
-            "imageUrl" to poi.imageUrl
+            "imageUrl" to poi.imageUrl,
+            "imagePreview" to poi.imagePreview
         )
     }
 
@@ -168,13 +169,13 @@ class FirestoreRepository {
         )
     }
 
-    // Transakcija jer obični upis bez interneta čeka zauvek
-    suspend fun updateProfile(uid: String, details: PrivateProfile?, photoUrl: String?) {
-        db.runTransaction { transaction ->
-            details?.let { transaction.set(privateProfile(uid), it) }
-            photoUrl?.let { transaction.update(usersCollection.document(uid), "photoUrl", it) }
-            null
-        }.await()
+    // Na ovom telefonu se vidi odmah. Bez interneta čeka, pa se pošalje kad se veza vrati
+    suspend fun updateDetails(uid: String, details: PrivateProfile) {
+        privateProfile(uid).set(details).await()
+    }
+
+    suspend fun updatePhoto(uid: String, photoUrl: String) {
+        usersCollection.document(uid).update("photoUrl", photoUrl).await()
     }
 
     /** Vraća adresu za prikaz fotografije. */
@@ -241,6 +242,7 @@ data class PoiFirestoreModel(
     val category: String = "general",
     val quizQuestion: String = "",
     val imageUrl: String = "",
+    val imagePreview: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val lastInteractionAt: Long = System.currentTimeMillis(),
     val scoreValue: Int = 10,
@@ -257,6 +259,7 @@ data class PoiFirestoreModel(
             category = category,
             quizQuestion = quizQuestion,
             imageUrl = imageUrl,
+            imagePreview = imagePreview,
             createdAt = createdAt,
             lastInteractionAt = lastInteractionAt,
             scoreValue = scoreValue,

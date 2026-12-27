@@ -67,8 +67,8 @@ class RulesTest {
 
     @Test
     fun `distance is shown in meters up to a kilometer`() {
-        assertEquals("34 m", formatDistance(34.9))
-        assertEquals("1,3 km", formatDistance(1290.0))
-        assertEquals("250 km", formatDistance(250_200.0))
+        assertEquals("34\u00A0m", formatDistance(34.9))
+        assertEquals("1,3\u00A0km", formatDistance(1290.0))
+        assertEquals("250\u00A0km", formatDistance(250_200.0))
     }
 }

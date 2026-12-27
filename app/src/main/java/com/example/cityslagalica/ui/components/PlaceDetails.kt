@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.R
 import com.example.cityslagalica.data.PoiEntity
+import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
 import com.example.cityslagalica.util.formatDistance
 import java.text.SimpleDateFormat
@@ -54,8 +54,8 @@ fun PlaceDetails(
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             if (poi.imageUrl.isNotBlank() && windowHeight > 480.dp) {
                 PlacePhoto(
-                    url = poi.imageUrl,
-                    description = poi.title,
+                    place = poi,
+                    description = "Fotografija mesta: ${poi.title}",
                     modifier = Modifier
                         .padding(bottom = 16.dp)
                         .fillMaxWidth()
@@ -72,13 +72,13 @@ fun PlaceDetails(
                             distance?.let { "${formatDistance(it)} od vas" }
                         ).joinToString(),
                         Modifier.padding(top = 2.dp),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 CircleButton(
                     R.drawable.ic_close, "Zatvori", onClose,
-                    Modifier.padding(start = 12.dp),
+                    Modifier.padding(start = 8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     size = 40.dp
                 )
@@ -91,7 +91,7 @@ fun PlaceDetails(
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { if (!showAll) isCut = it.hasVisualOverflow }
             )
-            if (isCut && !showAll) TextLink("Ceo opis", onClick = { showAll = true }, Modifier.offset((-4).dp))
+            if (isCut && !showAll) TextLink("Ceo opis", onClick = { showAll = true })
             Text(
                 "${poi.author}, ${formatDate(poi.createdAt)}",
                 Modifier.padding(top = 8.dp),
@@ -116,7 +116,7 @@ fun PlaceDetails(
             }
             else -> Text(
                 if (distance == null) "Čeka se GPS signal"
-                else "Pitanje se otključava na ${QUIZ_UNLOCK_METERS.toInt()} m od mesta",
+                else "Pitanje se otključava na ${QUIZ_UNLOCK_METERS.toInt()}\u00A0m od mesta",
                 action.padding(bottom = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

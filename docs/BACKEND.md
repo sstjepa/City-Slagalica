@@ -7,7 +7,7 @@ Telefon ne upisuje poene, lokacije ni korisnička imena. To rade funkcije u `fun
 | `users/{uid}` | korisničko ime, poeni, statistika, slika | prijavljeni | funkcije; vlasnik samo `photoUrl` |
 | `users/{uid}/private/profile` | ime, prezime, telefon (prezime i telefon mogu biti prazni) | vlasnik | vlasnik |
 | `usernames/{ime malim slovima}` | čije je ime | niko | funkcije |
-| `pois/{id}` | mesto i pitanje, `answeredBy` je lista uid-ova | prijavljeni | funkcije |
+| `pois/{id}` | mesto i pitanje, `answeredBy` je lista uid-ova, `imagePreview` je sličica od 24 px (Base64) koja se vidi dok se fotografija učitava | prijavljeni | funkcije |
 | `pois/{id}/private/quiz` | tačan odgovor | niko | funkcije |
 | `user_locations/{uid}` | poslednja lokacija | prijavljeni | vlasnik |
 | Storage `user_photos/{uid}/`, `poi_photos/{uid}/` | JPEG do 3 MB | prijavljeni | vlasnik |

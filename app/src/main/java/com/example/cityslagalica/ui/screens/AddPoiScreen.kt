@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,18 +38,23 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.cityslagalica.R
 import com.example.cityslagalica.data.ServerFunction
+import com.example.cityslagalica.ui.components.ComboFieldRow
 import com.example.cityslagalica.ui.components.ContentMaxWidth
 import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.Group
-import com.example.cityslagalica.ui.components.Hairline
-import com.example.cityslagalica.ui.components.MultilineField
+import com.example.cityslagalica.ui.components.MessageSlot
 import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.RowDivider
+import com.example.cityslagalica.ui.components.ScreenMargin
+import com.example.cityslagalica.ui.components.ScreenSurface
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
+import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.viewmodel.AppViewModel
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String) -> Unit) {
-    val myLocation by viewModel.myLocation.collectAsState()
+    val categories by viewModel.uniqueCategories.collectAsState()
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
@@ -67,32 +70,26 @@ fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
     val next = sentences.copy(imeAction = ImeAction.Next)
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.statusBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+    ScreenSurface {
+        Box(Modifier.imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = bottomPadding),
+                    .padding(start = ScreenMargin, end = ScreenMargin, top = 24.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(Modifier.padding(horizontal = 4.dp)) {
+                Column {
                     Text("Novo mesto", style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        myLocation?.let { "Biće dodato tamo gde stojite, uz tačnost od ${it.accuracy.toInt()} m" }
-                            ?: "Čeka se GPS signal",
-                        Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    LocationNote(viewModel)
                 }
 
                 Group {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(if (photo == null) 120.dp else 220.dp)
+                            .height(200.dp) // isto sa fotografijom i bez nje, da se forma ne pomera
                             .clickable(role = Role.Button, onClickLabel = "Izaberi fotografiju", onClick = pickPhoto),
                         contentAlignment = Alignment.Center
                     ) {
@@ -112,73 +109,83 @@ fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String
                 }
 
                 Group {
-                    FieldRow("Naziv", title, { title = it }, "Fontana na trgu", keyboardOptions = next)
-                    Hairline(Modifier.padding(start = 16.dp))
-                    FieldRow("Kategorija", category, { category = it }, "Spomenik, park", keyboardOptions = next)
-                    Hairline(Modifier.padding(start = 16.dp))
-                    MultilineField("Opis", description, { description = it }, "Šta je ovde zanimljivo", minLines = 3, keyboardOptions = sentences)
+                    FieldRow("Naziv", title, { title = it }, "npr. Fontana na trgu", keyboardOptions = next)
+                    RowDivider()
+                    ComboFieldRow("Kategorija (neobavezno)", category, { category = it }, categories, "npr. Spomenik", next)
+                    RowDivider()
+                    FieldRow("Opis", description, { description = it }, "Šta je ovde zanimljivo", minLines = 3, keyboardOptions = sentences)
                 }
 
                 Group {
-                    MultilineField("Pitanje", question, { question = it }, "Koje godine je podignut spomenik", keyboardOptions = sentences)
-                    Hairline(Modifier.padding(start = 16.dp))
                     FieldRow(
-                        "Odgovor", answer, { answer = it }, "1892",
+                        "Pitanje", question, { question = it }, "npr. Koje godine je podignut spomenik",
+                        singleLine = false, keyboardOptions = sentences
+                    )
+                    RowDivider()
+                    FieldRow(
+                        "Odgovor", answer, { answer = it }, "npr. 1892",
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                     )
                 }
 
-                error?.let {
+                Column {
                     Text(
-                        it,
-                        Modifier.padding(horizontal = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
+                        "Fotografija nije obavezna. Novo mesto donosi 5\u00A0poena.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MessageSlot(error)
+                    val hasLocation by remember { viewModel.myLocation.map { it != null } }.collectAsState(false)
+                    PrimaryButton(
+                        text = "Dodaj mesto",
+                        onClick = {
+                            val location = viewModel.myLocation.value ?: return@PrimaryButton
+                            isSubmitting = true
+                            error = null
+                            viewModel.addPoi(
+                                title = title,
+                                description = description,
+                                lat = location.latitude,
+                                lng = location.longitude,
+                                category = category,
+                                question = question,
+                                answer = answer,
+                                imageUri = photo,
+                                onResult = { success, message ->
+                                    isSubmitting = false
+                                    if (success) {
+                                        val added = title.trim()
+                                        title = ""
+                                        description = ""
+                                        category = ""
+                                        question = ""
+                                        answer = ""
+                                        photo = null
+                                        onPoiAdded(added)
+                                    } else {
+                                        error = message
+                                    }
+                                }
+                            )
+                        },
+                        enabled = hasLocation && listOf(title, description, question, answer).all { it.isNotBlank() },
+                        pendingText = if (photo == null) "Dodaje se mesto" else "Šalje se fotografija",
+                        isPending = isSubmitting
                     )
                 }
-
-                PrimaryButton(
-                    text = "Dodaj mesto",
-                    onClick = {
-                        val location = myLocation ?: return@PrimaryButton
-                        isSubmitting = true
-                        error = null
-                        viewModel.addPoi(
-                            title = title,
-                            description = description,
-                            lat = location.latitude,
-                            lng = location.longitude,
-                            category = category,
-                            question = question,
-                            answer = answer,
-                            imageUri = photo,
-                            onResult = { success, message ->
-                                isSubmitting = false
-                                if (success) {
-                                    val added = title.trim()
-                                    title = ""
-                                    description = ""
-                                    category = ""
-                                    question = ""
-                                    answer = ""
-                                    photo = null
-                                    onPoiAdded(added)
-                                } else {
-                                    error = message
-                                }
-                            }
-                        )
-                    },
-                    enabled = myLocation != null && listOf(title, description, question, answer).all { it.isNotBlank() },
-                    isLoading = isSubmitting
-                )
-                Text(
-                    "Fotografija i kategorija nisu obavezne. Novo mesto donosi 5 poena.",
-                    Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
+}
+
+/** Zasebno, da nova GPS pozicija ne bi iznova crtala celu formu. */
+@Composable
+private fun LocationNote(viewModel: AppViewModel) {
+    val myLocation by viewModel.myLocation.collectAsState()
+    Text(
+        myLocation?.let { "Biće dodato tamo gde stojite, uz tačnost od ${it.accuracy.toInt()}\u00A0m" } ?: "Čeka se GPS signal",
+        Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodyMedium.tabular(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

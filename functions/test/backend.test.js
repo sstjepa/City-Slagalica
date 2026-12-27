@@ -97,10 +97,11 @@ test("a profile needs only a username and a first name", async () => {
 
 test("adding a place and answering its quiz gives points exactly once", async () => {
   const [author, guest] = [await playerWithProfile(), await playerWithProfile()];
-  const { id } = await author.call("addPoi", place);
+  const { id } = await author.call("addPoi", { ...place, imagePreview: "/9j/" });
   assert.equal((await user(author.uid)).points, 5);
   const saved = (await db.doc(`pois/${id}`).get()).data();
   assert.equal(saved.author, author.username);
+  assert.equal(saved.imagePreview, "/9j/");
   assert.equal(saved.quizAnswer, undefined);
 
   const answer = (text) => guest.call("answerQuiz", { poiId: id, answer: text });
@@ -118,6 +119,7 @@ test("addPoi rejects missing text and impossible coordinates", async () => {
   await rejects(p.call("addPoi", { ...place, title: " " }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, lat: 91 }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, lng: "20" }), "invalid-argument");
+  await rejects(p.call("addPoi", { ...place, imagePreview: "a".repeat(4001) }), "invalid-argument");
 });
 
 test("rules: strangers see nothing, players cannot touch points, answers or other profiles", async () => {

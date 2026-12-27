@@ -1,8 +1,8 @@
 package com.example.cityslagalica.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,20 +10,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,15 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.example.cityslagalica.ui.components.OneLineText
+import com.example.cityslagalica.ui.components.ScreenMargin
+import com.example.cityslagalica.ui.theme.fadeInto
+import com.example.cityslagalica.ui.theme.pressHighlight
+import com.example.cityslagalica.ui.theme.softShadow
 
 private val Tabs = Screen.entries - Screen.AddPoi
 private val BarHeight = 64.dp
@@ -53,9 +57,10 @@ fun TabBar(current: Screen, onSelect: (Screen) -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), .55f to fade))
+            .fadeInto(fade)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            .padding(start = ScreenMargin, end = ScreenMargin, top = 16.dp, bottom = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -81,7 +86,7 @@ private fun SelectionPill(index: Int) {
     var lastIndex by remember { mutableIntStateOf(index.coerceAtLeast(0)) }
     if (index >= 0) lastIndex = index
     val position by animateFloatAsState(
-        lastIndex.toFloat(), tween(280, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)), label = "position"
+        lastIndex.toFloat(), spring(stiffness = 500f), label = "position" // opruga nastavlja i kad se kartica promeni usput
     )
     val visibility by animateFloatAsState(if (index >= 0) 1f else 0f, tween(160), label = "visibility")
     Box(
@@ -102,7 +107,8 @@ private fun Tab(screen: Screen, isSelected: Boolean, onSelect: () -> Unit, modif
     Column(
         modifier
             .fillMaxHeight()
-            .selectable(isSelected, interactionSource = null, indication = null, role = Role.Tab, onClick = onSelect),
+            .clip(CircleShape)
+            .selectable(isSelected, interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Tab, onClick = onSelect),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
@@ -110,7 +116,7 @@ private fun Tab(screen: Screen, isSelected: Boolean, onSelect: () -> Unit, modif
             painterResource(if (isSelected) screen.selectedIcon else screen.icon),
             contentDescription = null, Modifier.size(24.dp), color
         )
-        Text(screen.title, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+        OneLineText(screen.title, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
@@ -121,11 +127,11 @@ private fun AddButton(isSelected: Boolean, onSelect: () -> Unit) {
     Box(
         Modifier
             .size(BarHeight)
-            .floating()
+            .floating(tint = colors.primaryContainer) // senka je u boji dugmeta
             .padding(if (isSelected) 4.dp else 0.dp)
             .clip(CircleShape)
             .background(fill)
-            .selectable(isSelected, role = Role.Tab, onClick = onSelect),
+            .selectable(isSelected, interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Tab, onClick = onSelect),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -136,7 +142,7 @@ private fun AddButton(isSelected: Boolean, onSelect: () -> Unit) {
 }
 
 @Composable
-private fun Modifier.floating() = this
-    .dropShadow(CircleShape, Shadow(radius = 24.dp, color = Color.Black.copy(alpha = .16f), offset = DpOffset(0.dp, 6.dp)))
+private fun Modifier.floating(tint: Color? = null) = this
+    .then(if (tint == null) Modifier.softShadow(CircleShape) else Modifier.softShadow(CircleShape, tint))
     .background(MaterialTheme.colorScheme.surface, CircleShape)
     .border(.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)

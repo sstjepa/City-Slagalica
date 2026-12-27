@@ -21,10 +21,10 @@ fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
 fun withinRadius(center: GeoPoint, point: GeoPoint, radiusMeters: Double): Boolean =
     distanceMeters(center, point) <= radiusMeters
 
-/** "34 m" ili "1,3 km". */
+/** "34 m" ili "1,3 km". Razmak je neprelomiv, da jedinica ne ostane sama u novom redu. */
 fun formatDistance(meters: Double): String =
-    if (meters < 1000) "${meters.toInt()} m"
-    else String.format(Locale.forLanguageTag("sr-Latn"), if (meters < 100_000) "%.1f km" else "%.0f km", meters / 1000)
+    if (meters < 1000) "${meters.toInt()}\u00A0m"
+    else String.format(Locale.forLanguageTag("sr-Latn"), if (meters < 100_000) "%.1f\u00A0km" else "%.0f\u00A0km", meters / 1000)
 
 const val QUIZ_UNLOCK_METERS = 50.0
 private const val NOTIFY_METERS = 100.0
