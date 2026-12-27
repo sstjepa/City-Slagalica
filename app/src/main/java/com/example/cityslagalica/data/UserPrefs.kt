@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "user_prefs")
@@ -26,6 +27,12 @@ class UserPrefs(private val context: Context) {
         }
     }
 
+    suspend fun clearUsername() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_USERNAME)
+        }
+    }
+
     suspend fun saveLastLocation(latitude: Double, longitude: Double) {
         context.dataStore.edit { prefs ->
             prefs[KEY_LAST_LATITUDE] = latitude
@@ -34,19 +41,10 @@ class UserPrefs(private val context: Context) {
     }
 
     suspend fun getLastLocation(): Pair<Double, Double>? {
-        var latitude: Double? = null
-        var longitude: Double? = null
-
-        context.dataStore.data.collect { prefs ->
-            latitude = prefs[KEY_LAST_LATITUDE]
-            longitude = prefs[KEY_LAST_LONGITUDE]
-        }
-
-        return if (latitude != null && longitude != null) {
-            Pair(latitude!!, longitude!!)
-        } else {
-            null
-        }
+        val prefs = context.dataStore.data.first()
+        val latitude = prefs[KEY_LAST_LATITUDE] ?: return null
+        val longitude = prefs[KEY_LAST_LONGITUDE] ?: return null
+        return latitude to longitude
     }
 
     suspend fun clearLastLocation() {

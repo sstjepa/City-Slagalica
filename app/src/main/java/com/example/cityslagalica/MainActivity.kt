@@ -1,11 +1,13 @@
 package com.example.cityslagalica
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -18,17 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.ui.AppNavHost
 import com.example.cityslagalica.ui.theme.CityTheme
 import com.example.cityslagalica.viewmodel.AppViewModel
 import com.example.cityslagalica.viewmodel.AppViewModelFactory
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreSettings
-import com.google.firebase.firestore.MemoryCacheSettings
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels { AppViewModelFactory(applicationContext) }
@@ -45,7 +41,28 @@ class MainActivity : ComponentActivity() {
 
             viewModel.onLocationPermissionResult(fine || coarse)
             viewModel.onNotificationPermissionResult(notification)
+
+            // Trajno odbijena dozvola: sistem više ne prikazuje dijalog, ostaju samo podešavanja
+            val missing = granted.filterValues { !it }.keys - Manifest.permission.ACCESS_FINE_LOCATION
+            if (missing.isNotEmpty() && !couldExplainBeforeRequest && missing.none(::shouldShowRequestPermissionRationale)) {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                )
+            }
         }
+
+    private var couldExplainBeforeRequest = false
+
+    // I posle povratka iz podešavanja, gde korisnik može da promeni dozvole
+    override fun onResume() {
+        super.onResume()
+        val hasLocation = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+        viewModel.onLocationPermissionResult(hasLocation)
+        viewModel.onNotificationPermissionResult(NotificationHelper.hasNotificationPermission(this))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,37 +74,6 @@ class MainActivity : ComponentActivity() {
         )
 
         NotificationHelper.createNotificationChannel(this)
-
-        val hasFineLocation = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        val hasCoarseLocation = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        viewModel.onLocationPermissionResult(hasFineLocation || hasCoarseLocation)
-
-        val hasNotificationPermission = NotificationHelper.hasNotificationPermission(this)
-        viewModel.onNotificationPermissionResult(hasNotificationPermission)
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val firestore = FirebaseFirestore.getInstance()
-                val settings = FirebaseFirestoreSettings.Builder()
-                    .setLocalCacheSettings(
-                        MemoryCacheSettings.newBuilder()
-                            .build()
-                    )
-                    .build()
-                firestore.firestoreSettings = settings
-                Log.d("MainActivity", "Firestore cache configured")
-            } catch (e: Exception) {
-                Log.e("MainActivity", "Error configuring Firestore", e)
-            }
-        }
 
         setContent {
             CityTheme {
@@ -102,6 +88,7 @@ class MainActivity : ComponentActivity() {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     permissions.add(Manifest.permission.POST_NOTIFICATIONS)
                                 }
+                                couldExplainBeforeRequest = permissions.any(::shouldShowRequestPermissionRationale)
                                 requestPermissionLauncher.launch(permissions.toTypedArray())
                             }
                         )

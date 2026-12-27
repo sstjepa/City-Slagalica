@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.work.*
 import com.example.cityslagalica.data.PoiEntity
+import com.example.cityslagalica.data.QuizResult
 import com.example.cityslagalica.data.Repository
 import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.location.LocationTracker
@@ -15,9 +16,16 @@ import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.withinRadius
 import com.example.cityslagalica.worker.LocationTrackingWorker
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.UserProfileChangeRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 data class UserStats(
@@ -26,6 +34,7 @@ data class UserStats(
     val quizzesCompleted: Int = 0
 )
 
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class AppViewModel(private val context: Context) : ViewModel() {
     private val repo = Repository.get(context)
     private val auth = FirebaseAuth.getInstance()
@@ -94,6 +103,19 @@ class AppViewModel(private val context: Context) : ViewModel() {
     // Tracking notified POIs to avoid spam
     private val notifiedPois = mutableSetOf<String>()
 
+    private var locationJob: Job? = null
+    private var proximityJob: Job? = null
+
+    // Nalog postoji pre profila; dok registracija traje ostajemo na ekranu za registraciju
+    private var isRegistering = false
+
+    // Dijalog za notifikacije prikazujemo samo jednom po pokretanju
+    var notificationPromptShown = false
+
+    // Firestore gasi listener kad se korisnik odjavi, pa ga pri svakoj prijavi pokrećemo ponovo
+    private fun <T> whileSignedIn(source: () -> Flow<List<T>>): Flow<List<T>> =
+        currentUid.flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else source() }
+
     // Username from DataStore
     val username: StateFlow<String?> = repo.observeUsername()
         .catch { e ->
@@ -108,7 +130,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         )
 
     // All POIs from Firestore
-    val allPois: StateFlow<List<PoiEntity>> = repo.observePois()
+    val allPois: StateFlow<List<PoiEntity>> = whileSignedIn { repo.observePois() }
         .catch { e ->
             Log.e(TAG, "Error observing POIs", e)
             emit(emptyList())
@@ -117,7 +139,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // User locations from Firestore
-    val userLocations: StateFlow<List<com.example.cityslagalica.data.UserLocationEntity>> = repo.observeUserLocations()
+    val userLocations: StateFlow<List<com.example.cityslagalica.data.UserLocationEntity>> = whileSignedIn { repo.observeUserLocations() }
         .catch { e ->
             Log.e(TAG, "Error observing user locations", e)
             emit(emptyList())
@@ -175,7 +197,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
             pois.filter { poi ->
                 // Filter by author
-                if (author.isNotBlank() && !poi.author.contains(author, ignoreCase = true)) {
+                if (author.isNotBlank() && poi.author != author) {
                     return@filter false
                 }
 
@@ -187,7 +209,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 }
 
                 // Filter by category
-                if (category.isNotBlank() && !poi.category.contains(category, ignoreCase = true)) {
+                if (category.isNotBlank() && poi.category != category) {
                     return@filter false
                 }
 
@@ -222,7 +244,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Leaderboard from Firestore
-    val leaderboard: StateFlow<List<UserScoreEntity>> = repo.observeLeaderboard()
+    val leaderboard: StateFlow<List<UserScoreEntity>> = whileSignedIn { repo.observeLeaderboard() }
         .catch { e ->
             Log.e(TAG, "Error observing leaderboard", e)
             emit(emptyList())
@@ -308,7 +330,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         // Listen for auth state changes
         try {
             auth.addAuthStateListener { firebaseAuth ->
-                _isAuthenticated.value = firebaseAuth.currentUser != null
+                _isAuthenticated.value = firebaseAuth.currentUser != null && !isRegistering
                 _currentUid.value = firebaseAuth.currentUser?.uid
                 if (firebaseAuth.currentUser != null) {
                     // Sync username if needed
@@ -421,98 +443,55 @@ class AppViewModel(private val context: Context) : ViewModel() {
         photoUri: android.net.Uri?,
         onResult: (Boolean, String?) -> Unit
     ) {
-        try {
-            Log.d(TAG, "Starting sign up for: $username, email: $email, photoUri: $photoUri")
-            auth.createUserWithEmailAndPassword(email, password)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        Log.d(TAG, "Firebase auth account created successfully")
-                        // Update profile with username
-                        val user = auth.currentUser
-                        val profileUpdates = com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                            .setDisplayName(username)
-                            .build()
+        viewModelScope.launch {
+            isRegistering = true
+            var accountCreated = false
+            try {
+                val user = auth.createUserWithEmailAndPassword(email, password).await().user!!
+                accountCreated = true
 
-                        user?.updateProfile(profileUpdates)?.addOnCompleteListener { profileTask ->
-                            viewModelScope.launch {
-                                try {
-                                    if (profileTask.isSuccessful) {
-                                        Log.d(TAG, "Profile updated, now creating user in Firestore")
-                                        repo.setUsername(username)
-                                        // Kreiraj korisnika sa svim podacima
-                                        Log.d(TAG, "Calling createUser with photoUri: $photoUri")
-                                        val success = repo.createUser(username, firstName, lastName, phoneNumber, photoUri)
-                                        Log.d(TAG, "createUser result: $success")
-                                        if (success) {
-                                            Log.d(TAG, "Registration completed successfully!")
-                                            onResult(true, null)
-                                        } else {
-                                            Log.e(TAG, "Failed to create user profile in Firestore")
-                                            onResult(false, "Greška pri kreiranju korisničkog profila")
-                                        }
-                                    } else {
-                                        Log.e(TAG, "Failed to update Firebase profile", profileTask.exception)
-                                        onResult(false, profileTask.exception?.message)
-                                    }
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Error after sign up", e)
-                                    onResult(false, e.message)
-                                }
-                            }
-                        }
-                    } else {
-                        Log.e(TAG, "Firebase auth account creation failed", task.exception)
-                        onResult(false, task.exception?.message ?: "Greška pri registraciji")
-                    }
+                user.updateProfile(
+                    UserProfileChangeRequest.Builder().setDisplayName(username).build()
+                ).await()
+                if (!repo.createUser(username, firstName, lastName, phoneNumber, photoUri)) {
+                    user.delete().await()
+                    onResult(false, "Korisničko ime je zauzeto")
+                    return@launch
                 }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error signing up", e)
-            onResult(false, e.message ?: "Greška pri registraciji")
+                repo.setUsername(username)
+                _isAuthenticated.value = true
+                onResult(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error signing up", e)
+                // Bez profila nalog je neupotrebljiv, pa ga brišemo da bi korisnik mogao da pokuša ponovo
+                if (accountCreated) runCatching { auth.currentUser?.delete()?.await() }
+                onResult(false, e.message ?: "Greška pri registraciji")
+            } finally {
+                isRegistering = false
+            }
         }
     }
 
     fun signOut() {
-        try {
-            // Prvo obriši lokaciju iz Firestore-a
-            val currentUser = auth.currentUser
-            if (currentUser != null) {
-                val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                firestore.collection("user_locations")
-                    .document(currentUser.uid)
-                    .delete()
-                    .addOnSuccessListener {
-                        Log.d(TAG, "✅ User location removed from Firestore")
-                    }
-                    .addOnFailureListener { e ->
-                        Log.e(TAG, "❌ Failed to remove user location from Firestore", e)
-                    }
-            }
-
-            // Očisti sve lokalne podatke
-            viewModelScope.launch {
-                try {
-                    repo.setUsername("")
-                    _myLocation.value = null
-                    notifiedPois.clear()
-
-                    // Obriši sačuvanu poslednju lokaciju kamere
-                    repo.clearLastSavedLocation()
-
-                    Log.d(TAG, "✅ Local data cleared on sign out")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error clearing data on sign out", e)
+        viewModelScope.launch {
+            // Lokacija mora da se obriše pre odjave, posle nje više nemamo pravo upisa
+            auth.currentUser?.uid?.let { uid ->
+                withTimeoutOrNull(3000) {
+                    runCatching {
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection("user_locations").document(uid).delete().await()
+                    }.onFailure { Log.e(TAG, "Failed to remove user location from Firestore", it) }
                 }
             }
 
-            // Onda se izloguj iz Firebase-a
             auth.signOut()
-
-            // Zaustavi location tracking worker
             workManager.cancelUniqueWork(LOCATION_WORK_NAME)
 
-            Log.d(TAG, "✅ User signed out successfully")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error signing out", e)
+            repo.clearUsername()
+            repo.clearLastSavedLocation()
+            notifiedPois.clear()
         }
     }
 
@@ -539,9 +518,10 @@ class AppViewModel(private val context: Context) : ViewModel() {
     }
 
     private fun startLocationUpdates() {
+        if (locationJob?.isActive == true) return
         try {
             val tracker = LocationTracker(context)
-            viewModelScope.launch {
+            locationJob = viewModelScope.launch {
                 try {
                     tracker.observe()
                         .catch { e ->
@@ -579,8 +559,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
     fun onNotificationPermissionResult(granted: Boolean) {
         _hasNotificationPermission.value = granted
         if (granted) {
-            // Schedule periodic work for location tracking - svaki 5 minuta (bilo 15)
-            val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(5, TimeUnit.MINUTES)
+            // 15 minuta je najkraći period koji WorkManager dozvoljava
+            val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -590,7 +570,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
             workManager.enqueueUniquePeriodicWork(
                 LOCATION_WORK_NAME,
-                ExistingPeriodicWorkPolicy.REPLACE,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 workRequest
             )
 
@@ -604,7 +584,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
     // Instant proximity checks - aktivno prati lokaciju i šalje notifikacije
     private fun startProximityChecks() {
-        viewModelScope.launch {
+        if (proximityJob?.isActive == true) return
+        proximityJob = viewModelScope.launch {
             combine(myLocation, allPois) { location, pois ->
                 location to pois
             }
@@ -694,7 +675,12 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 if (imageUri != null) {
                     Log.d(TAG, "Uploading POI image: $imageUri")
                     val poiImageId = System.currentTimeMillis().toString()
-                    imageUrl = repo.uploadPoiImage(imageUri, poiImageId) ?: ""
+                    val uploadedUrl = repo.uploadPoiImage(imageUri, poiImageId)
+                    if (uploadedUrl == null) {
+                        onResult(false, "Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
+                        return@launch
+                    }
+                    imageUrl = uploadedUrl
                     Log.d(TAG, "Image uploaded, URL: $imageUrl")
                 }
 
@@ -718,20 +704,14 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 onResult(true, null)
             } catch (e: Exception) {
                 Log.e(TAG, "Error adding POI", e)
-                onResult(false, e.message)
+                onResult(false, "Lokacija nije dodata. Proverite internet i pokušajte ponovo.")
             }
         }
     }
 
-    fun answerQuiz(firestoreId: String, username: String, answer: String, onResult: (Boolean) -> Unit) {
+    fun answerQuiz(firestoreId: String, username: String, answer: String, onResult: (QuizResult) -> Unit) {
         viewModelScope.launch {
-            try {
-                val ok = repo.answerQuiz(firestoreId, username, answer)
-                onResult(ok)
-            } catch (e: Exception) {
-                Log.e(TAG, "Error answering quiz", e)
-                onResult(false)
-            }
+            onResult(repo.answerQuiz(firestoreId, username, answer))
         }
     }
 

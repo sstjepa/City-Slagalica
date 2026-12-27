@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -20,19 +21,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.example.cityslagalica.util.createCameraImageUri
+import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @Composable
 fun AuthenticationScreen(viewModel: AppViewModel) {
-    var isLogin by remember { mutableStateOf(true) }
-    var email by remember { mutableStateOf("") }
+    var isLogin by rememberSaveable { mutableStateOf(true) }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var firstName by remember { mutableStateOf("") }
-    var lastName by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var username by rememberSaveable { mutableStateOf("") }
+    var firstName by rememberSaveable { mutableStateOf("") }
+    var lastName by rememberSaveable { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var passwordVisible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -57,30 +60,7 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         android.util.Log.d("AuthScreen", "Gallery selected: $uri")
-        photoUri = uri
-    }
-
-    fun createTempImageUri(): Uri? {
-        return try {
-            val timeStamp = System.currentTimeMillis()
-            val imageFileName = "user_photo_$timeStamp.jpg"
-            val contentValues = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, imageFileName)
-                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CitySlagalica")
-                }
-            }
-            val uri = context.contentResolver.insert(
-                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                contentValues
-            )
-            android.util.Log.d("AuthScreen", "Created temp URI: $uri")
-            uri
-        } catch (e: Exception) {
-            android.util.Log.e("AuthScreen", "Error creating temp URI", e)
-            null
-        }
+        if (uri != null) photoUri = uri
     }
 
     Column(
@@ -248,14 +228,14 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
                 isLoading = true
                 errorMessage = null
                 if (isLogin) {
-                    viewModel.signIn(email, password) { success, error ->
+                    viewModel.signIn(email.trim(), password) { success, error ->
                         isLoading = false
                         if (!success) errorMessage = error
                     }
                 } else {
                     when {
-                        username.isBlank() -> {
-                            errorMessage = "Unesite korisničko ime"
+                        !isValidUsername(username.trim()) -> {
+                            errorMessage = "Korisničko ime mora imati 3 do 20 slova, brojeva, crtica ili donjih crta"
                             isLoading = false
                         }
                         firstName.isBlank() -> {
@@ -279,7 +259,7 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
                             isLoading = false
                         }
                         else -> {
-                            viewModel.signUp(email, password, username, firstName, lastName, phoneNumber, photoUri) { success, error ->
+                            viewModel.signUp(email.trim(), password, username.trim(), firstName, lastName, phoneNumber, photoUri) { success, error ->
                                 isLoading = false
                                 if (!success) errorMessage = error
                             }
@@ -339,14 +319,10 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
                 Column {
                     TextButton(
                         onClick = {
-                            val uri = createTempImageUri()
-                            if (uri != null) {
-                                tempCameraUri = uri
-                                cameraLauncher.launch(uri)
-                                showPhotoOptions = false
-                            } else {
-                                errorMessage = "Greška pri kreiranju privremenog fajla za fotografiju"
-                            }
+                            val uri = createCameraImageUri(context)
+                            tempCameraUri = uri
+                            cameraLauncher.launch(uri)
+                            showPhotoOptions = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

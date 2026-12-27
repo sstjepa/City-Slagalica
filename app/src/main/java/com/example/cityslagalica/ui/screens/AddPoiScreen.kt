@@ -11,11 +11,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,14 +30,15 @@ fun AddPoiScreen(
     val username by viewModel.username.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
-    var quizQuestion by remember { mutableStateOf("") }
-    var quizAnswer by remember { mutableStateOf("") }
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("") }
+    var quizQuestion by rememberSaveable { mutableStateOf("") }
+    var quizAnswer by rememberSaveable { mutableStateOf("") }
+    var selectedImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var showImageSourceDialog by remember { mutableStateOf(false) }
 
@@ -43,7 +46,7 @@ fun AddPoiScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         android.util.Log.d("AddPoiScreen", "Gallery selected: $uri")
-        selectedImageUri = uri
+        if (uri != null) selectedImageUri = uri
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -56,29 +59,6 @@ fun AddPoiScreen(
         } else {
             android.util.Log.e("AddPoiScreen", "Photo capture failed")
             tempCameraUri = null
-        }
-    }
-
-    fun createTempImageUri(): Uri? {
-        return try {
-            val timeStamp = System.currentTimeMillis()
-            val imageFileName = "poi_photo_$timeStamp.jpg"
-            val contentValues = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, imageFileName)
-                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CitySlagalica/POI")
-                }
-            }
-            val uri = context.contentResolver.insert(
-                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                contentValues
-            )
-            android.util.Log.d("AddPoiScreen", "Created temp URI: $uri")
-            uri
-        } catch (e: Exception) {
-            android.util.Log.e("AddPoiScreen", "Error creating temp URI", e)
-            null
         }
     }
 
@@ -251,10 +231,16 @@ fun AddPoiScreen(
 
             Spacer(Modifier.height(24.dp))
 
+            errorMessage?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+            }
+
             Button(
                 onClick = {
                     if (myLocation != null && username != null) {
                         isSubmitting = true
+                        errorMessage = null
                         viewModel.addPoi(
                             title = title,
                             description = description,
@@ -270,7 +256,7 @@ fun AddPoiScreen(
                                 if (success) {
                                     showSuccessDialog = true
                                 } else {
-                                    android.util.Log.e("AddPoiScreen", "Error: $error")
+                                    errorMessage = error
                                 }
                             }
                         )
@@ -313,13 +299,9 @@ fun AddPoiScreen(
                     TextButton(
                         onClick = {
                             showImageSourceDialog = false
-                            val uri = createTempImageUri()
-                            if (uri != null) {
-                                tempCameraUri = uri
-                                cameraLauncher.launch(uri)
-                            } else {
-                                android.util.Log.e("AddPoiScreen", "Failed to create temp URI for camera")
-                            }
+                            val uri = createCameraImageUri(context)
+                            tempCameraUri = uri
+                            cameraLauncher.launch(uri)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -335,6 +317,18 @@ fun AddPoiScreen(
                     ) {
                         Icon(Icons.Default.List, null, modifier = Modifier.padding(end = 8.dp))
                         Text("Izaberi iz galerije")
+                    }
+                    if (selectedImageUri != null) {
+                        TextButton(
+                            onClick = {
+                                showImageSourceDialog = false
+                                selectedImageUri = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Delete, null, modifier = Modifier.padding(end = 8.dp))
+                            Text("Ukloni fotografiju")
+                        }
                     }
                 }
             },

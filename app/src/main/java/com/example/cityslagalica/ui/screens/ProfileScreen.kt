@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import com.example.cityslagalica.data.UserScoreEntity
+import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -29,7 +31,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
     val username by viewModel.username.collectAsState()
     var userData by remember { mutableStateOf<UserScoreEntity?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
-    var showEditDialog by remember { mutableStateOf(false) }
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
 
     // Funkcija za učitavanje podataka
@@ -311,11 +313,11 @@ fun EditProfileDialog(
     onDismiss: () -> Unit,
     onSuccess: () -> Unit
 ) {
-    var firstName by remember { mutableStateOf(currentUserData.firstName) }
-    var lastName by remember { mutableStateOf(currentUserData.lastName) }
-    var phoneNumber by remember { mutableStateOf(currentUserData.phoneNumber) }
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var firstName by rememberSaveable { mutableStateOf(currentUserData.firstName) }
+    var lastName by rememberSaveable { mutableStateOf(currentUserData.lastName) }
+    var phoneNumber by rememberSaveable { mutableStateOf(currentUserData.phoneNumber) }
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showPhotoOptions by remember { mutableStateOf(false) }
@@ -336,27 +338,7 @@ fun EditProfileDialog(
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        photoUri = uri
-    }
-
-    fun createTempImageUri(): Uri? {
-        return try {
-            val timeStamp = System.currentTimeMillis()
-            val imageFileName = "user_photo_$timeStamp.jpg"
-            val contentValues = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, imageFileName)
-                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CitySlagalica")
-                }
-            }
-            context.contentResolver.insert(
-                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                contentValues
-            )
-        } catch (e: Exception) {
-            null
-        }
+        if (uri != null) photoUri = uri
     }
 
     AlertDialog(
@@ -496,12 +478,10 @@ fun EditProfileDialog(
                 Column {
                     TextButton(
                         onClick = {
-                            val uri = createTempImageUri()
-                            if (uri != null) {
-                                tempCameraUri = uri
-                                cameraLauncher.launch(uri)
-                                showPhotoOptions = false
-                            }
+                            val uri = createCameraImageUri(context)
+                            tempCameraUri = uri
+                            cameraLauncher.launch(uri)
+                            showPhotoOptions = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -1,28 +1,33 @@
 package com.example.cityslagalica.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.data.PoiEntity
+import com.example.cityslagalica.data.QuizResult
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
 import com.example.cityslagalica.viewmodel.AppViewModel
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import com.google.maps.android.compose.clustering.Clustering
 import com.google.maps.android.compose.clustering.rememberClusterManager
 import com.google.maps.android.compose.clustering.rememberClusterRenderer
-import kotlin.compareTo
-import kotlin.div
-import kotlin.inc
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 // Cluster item za POI
 data class PoiClusterItem(
@@ -69,7 +74,8 @@ fun MapScreen(
     }
 
     LaunchedEffect(hasPermission, hasNotificationPermission) {
-        if (hasPermission && !hasNotificationPermission) {
+        if (hasPermission && !hasNotificationPermission && !viewModel.notificationPromptShown) {
+            viewModel.notificationPromptShown = true
             showPermissionDialog = true
         }
     }
@@ -144,97 +150,39 @@ fun MapScreen(
                 }
             }
         } else {
-            // Inicijalna pozicija kamere - prvo pokušaj poslednju lokaciju, pa trenutnu, pa Beograd
-            var initialPosition by remember { mutableStateOf<CameraPosition?>(null) }
-
-            // Učitaj poslednju sačuvanu lokaciju pri prvom učitavanju
-            LaunchedEffect(Unit) {
-                val lastLocation = viewModel.getLastSavedLocation()
-                initialPosition = if (lastLocation != null) {
-                    android.util.Log.d(
-                        "MapScreen",
-                        "Loading last saved location: ${lastLocation.first}, ${lastLocation.second}"
-                    )
-                    CameraPosition.fromLatLngZoom(
-                        LatLng(lastLocation.first, lastLocation.second),
-                        15f
-                    )
-                } else {
-                    android.util.Log.d("MapScreen", "No saved location, using default Belgrade")
-                    CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f)
-                }
-            }
-
             val cameraPositionState = rememberCameraPositionState {
-                position = initialPosition ?: myLocation?.let {
-                    CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), 17f)
-                } ?: CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f)
+                position = CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f) // Beograd
             }
-            // Pametno auto-centrovanje: vraća se na tvoju lokaciju tek posle 15 sekundi neaktivnosti
-            var hasAnimatedToCurrentLocation by remember { mutableStateOf(false) }
-            var userInteractedWithMap by remember { mutableStateOf(false) }
-            var lastInteractionTime by remember { mutableStateOf(0L) }
-            var triggerAutoReturn by remember { mutableStateOf(0) }
-            val autoReturnDelayMs = 20_000L
+            var returnToUser by remember { mutableStateOf(true) }
 
-            // Animiraj kameru na trenutnu GPS lokaciju
-            LaunchedEffect(myLocation, triggerAutoReturn) {
-                myLocation?.let { loc ->
-                    val currentTime = System.currentTimeMillis()
-                    val timeSinceLastInteraction = if (lastInteractionTime > 0L) {
-                        currentTime - lastInteractionTime
-                    } else {
-                        0L
-                    }
-
-
-                    val shouldAnimate = !hasAnimatedToCurrentLocation || triggerAutoReturn > 0
-
-                    if (shouldAnimate) {
-                        android.util.Log.d(
-                            "MapScreen",
-                            "✈️ Animating to GPS location: ${loc.latitude}, ${loc.longitude} " +
-                                    "(reason: ${if (!hasAnimatedToCurrentLocation) "FIRST TIME" else "AUTO-RETURN after ${timeSinceLastInteraction/1000}s"})"
-                        )
-                        val newPosition = CameraPosition.fromLatLngZoom(
-                            LatLng(loc.latitude, loc.longitude),
-                            17f
-                        )
-                        cameraPositionState.animate(
-                            update = com.google.android.gms.maps.CameraUpdateFactory.newCameraPosition(
-                                newPosition
-                            ),
-                            durationMs = 1500
-                        )
-                        hasAnimatedToCurrentLocation = true
-                        userInteractedWithMap = false // Reset interakcije
-                        lastInteractionTime = 0L // Reset timer
-                    }
+            // Dok nema GPS signala prikaži poslednju sačuvanu lokaciju
+            LaunchedEffect(Unit) {
+                val (lat, lng) = viewModel.getLastSavedLocation() ?: return@LaunchedEffect
+                if (returnToUser && myLocation == null) {
+                    cameraPositionState.position = CameraPosition.fromLatLngZoom(LatLng(lat, lng), 15f)
                 }
             }
 
-            // Periodična provera da li treba vratiti kameru (svake 2 sekunde)
-            LaunchedEffect(Unit) {
-                while (true) {
-                    kotlinx.coroutines.delay(2000) // Provera svake 2 sekunde
+            LaunchedEffect(returnToUser) {
+                if (!returnToUser) return@LaunchedEffect
+                val loc = snapshotFlow { myLocation }.filterNotNull().first()
+                try {
+                    cameraPositionState.animate(
+                        update = CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 17f),
+                        durationMs = 1500
+                    )
+                } finally {
+                    returnToUser = false // i kad korisnik prekine animaciju pomeranjem mape
+                }
+            }
 
-                    if (userInteractedWithMap && lastInteractionTime > 0L) {
-                        val currentTime = System.currentTimeMillis()
-                        val timeSinceLastInteraction = currentTime - lastInteractionTime
-
-                        if (timeSinceLastInteraction > autoReturnDelayMs) {
-                            android.util.Log.d(
-                                "MapScreen",
-                                "⏰ AUTO-RETURN TRIGGERED! User inactive for ${timeSinceLastInteraction / 1000}s"
-                            )
-                            triggerAutoReturn++
-                        } else {
-                            android.util.Log.d(
-                                "MapScreen",
-                                "⏱️ Waiting for auto-return: ${timeSinceLastInteraction / 1000}s / ${autoReturnDelayMs / 1000}s"
-                            )
-                        }
-                    }
+            // Vrati se na korisnika 20 sekundi pošto prestane da pomera mapu
+            LaunchedEffect(cameraPositionState.isMoving) {
+                val movedByUser = cameraPositionState.cameraMoveStartedReason in
+                    setOf(CameraMoveStartedReason.GESTURE, CameraMoveStartedReason.API_ANIMATION)
+                if (!cameraPositionState.isMoving && movedByUser) {
+                    delay(20_000)
+                    returnToUser = true
                 }
             }
 
@@ -261,18 +209,6 @@ fun MapScreen(
                         android.util.Log.d("MapScreen", "Map loaded successfully")
                     }
                 ) {
-                    // Detektuj kada se kamera pomeri (korisnik skroluje)
-                    LaunchedEffect(cameraPositionState.isMoving) {
-                        if (cameraPositionState.isMoving) {
-                            userInteractedWithMap = true
-                            lastInteractionTime = System.currentTimeMillis()
-                            android.util.Log.d(
-                                "MapScreen",
-                                "User interacted with map - auto-return timer reset"
-                            )
-                        }
-                    }
-
                     // Clustering za POI markere
                     val clusterItems = remember(filteredPois) {
                         filteredPois.map { poi ->
@@ -476,9 +412,10 @@ fun QuizDialog(
     viewModel: AppViewModel,
     onDismiss: () -> Unit
 ) {
-    var userAnswer by remember { mutableStateOf("") }
+    var userAnswer by rememberSaveable { mutableStateOf("") }
     var isChecking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Boolean?>(null) }
+    var result by remember { mutableStateOf<QuizResult?>(null) }
+    var failed by remember { mutableStateOf(false) }
     var alreadyAnswered by remember { mutableStateOf(false) }
     val username by viewModel.username.collectAsState()
 
@@ -496,7 +433,7 @@ fun QuizDialog(
                 Text(poi.quizQuestion, style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
 
-                if (alreadyAnswered && result == null) {
+                if (result == QuizResult.ALREADY_ANSWERED || (alreadyAnswered && result == null)) {
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -527,14 +464,22 @@ fun QuizDialog(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isChecking
                     )
+                    if (failed) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Provera nije uspela. Proverite internet i pokušajte ponovo.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 } else {
                     Text(
-                        text = if (result == true) {
+                        text = if (result == QuizResult.CORRECT) {
                             "✓ Tačno! Osvojili ste ${poi.scoreValue} poena!"
                         } else {
                             "✗ Netačno. Pokušajte ponovo kasnije."
                         },
-                        color = if (result == true) MaterialTheme.colorScheme.primary
+                        color = if (result == QuizResult.CORRECT) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -551,9 +496,10 @@ fun QuizDialog(
                                 poi.firestoreId,
                                 username!!,
                                 userAnswer
-                            ) { correct ->
+                            ) { outcome ->
                                 isChecking = false
-                                result = correct
+                                failed = outcome == QuizResult.ERROR
+                                if (!failed) result = outcome
                             }
                         }
                     },
@@ -610,6 +556,7 @@ fun FilterPanel(
             modifier = Modifier
                 .padding(16.dp)
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -789,8 +736,8 @@ fun FilterPanel(
                         viewModel.updateFilterDescription("")
                         viewModel.updateFilterCategory("")
                         viewModel.updateFilterAuthor("")
-                        viewModel.updateRadius(1000.0)
-                        showAllRadius = false
+                        viewModel.updateRadius(10000.0)
+                        showAllRadius = true
                     },
                     modifier = Modifier.weight(1f)
                 ) {

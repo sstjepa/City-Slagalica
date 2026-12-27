@@ -2,9 +2,12 @@ package com.example.cityslagalica.data
 
 import android.net.Uri
 import android.util.Log
+import com.example.cityslagalica.util.isCorrectAnswer
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -16,7 +19,9 @@ class FirestoreRepository {
     private val poisCollection = db.collection("pois")
     private val usersCollection = db.collection("users")
     private val userLocationsCollection = db.collection("user_locations")
-    private val storage = FirebaseStorage.getInstance()
+    private val storage = FirebaseStorage.getInstance().apply {
+        maxUploadRetryTimeMillis = 30_000 // podrazumevano je 10 minuta
+    }
 
     companion object {
         private const val TAG = "FirestoreRepository"
@@ -51,28 +56,48 @@ class FirestoreRepository {
         }
     }
 
-    suspend fun addPoi(poi: PoiEntity): String {
-        return try {
-            val model = PoiFirestoreModel.fromEntity(poi)
-            val docRef = poisCollection.add(model).await()
-            Log.d(TAG, "POI added: ${docRef.id}")
-            docRef.id
-        } catch (e: Exception) {
-            Log.e(TAG, "Error adding POI", e)
-            throw e
-        }
+    // Transakcija: lokacija i poeni se upisuju zajedno. Bez interneta puca, umesto da čeka zauvek.
+    suspend fun addPoi(poi: PoiEntity, points: Int) {
+        val poiRef = poisCollection.document()
+        db.runTransaction { transaction ->
+            transaction.set(poiRef, PoiFirestoreModel.fromEntity(poi))
+            transaction.addScore(poi.author, points, counter = "poisAdded")
+            null
+        }.await()
+        Log.d(TAG, "POI added: ${poiRef.id}")
     }
 
-    // Optimizovano - koristi batch update za atomske operacije
-    suspend fun updatePoi(poi: PoiEntity) {
-        try {
-            val model = PoiFirestoreModel.fromEntity(poi)
-            poisCollection.document(poi.firestoreId).set(model).await()
-            Log.d(TAG, "POI updated: ${poi.firestoreId}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating POI", e)
-            throw e
-        }
+    suspend fun answerQuiz(poiId: String, username: String, answer: String): QuizResult {
+        val poiRef = poisCollection.document(poiId)
+        return db.runTransaction { transaction ->
+            val poi = transaction.get(poiRef).toObject(PoiFirestoreModel::class.java)
+            when {
+                poi == null -> QuizResult.ERROR
+                username in poi.answeredBy -> QuizResult.ALREADY_ANSWERED
+                !isCorrectAnswer(poi.quizAnswer, answer) -> QuizResult.WRONG
+                else -> {
+                    transaction.update(
+                        poiRef,
+                        "answeredBy", FieldValue.arrayUnion(username),
+                        "lastInteractionAt", System.currentTimeMillis()
+                    )
+                    transaction.addScore(username, poi.scoreValue, counter = "quizzesCompleted")
+                    QuizResult.CORRECT
+                }
+            }
+        }.await()
+    }
+
+    private fun Transaction.addScore(username: String, points: Int, counter: String) {
+        set(
+            usersCollection.document(username),
+            mapOf(
+                "username" to username,
+                "points" to FieldValue.increment(points.toLong()),
+                counter to FieldValue.increment(1)
+            ),
+            SetOptions.merge()
+        )
     }
 
     suspend fun deletePoi(poiId: String) {
@@ -82,27 +107,6 @@ class FirestoreRepository {
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting POI", e)
             throw e
-        }
-    }
-
-    // Optimizovano - prvo pokušaj cache, pa server
-    suspend fun getPoiById(firestoreId: String): PoiEntity? {
-        return try {
-            // Prvo pokušaj iz cache-a
-            val cachedDoc = poisCollection.document(firestoreId).get(Source.CACHE).await()
-            if (cachedDoc.exists()) {
-                Log.d(TAG, "POI retrieved from CACHE: $firestoreId")
-                return cachedDoc.toObject(PoiFirestoreModel::class.java)?.toEntity(cachedDoc.id)
-            }
-
-            // Ako nije u cache-u, uzmi sa servera
-            val doc = poisCollection.document(firestoreId).get(Source.SERVER).await()
-            val poi = doc.toObject(PoiFirestoreModel::class.java)?.toEntity(doc.id)
-            Log.d(TAG, "POI retrieved from SERVER: $firestoreId")
-            poi
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting POI by ID: $firestoreId", e)
-            null
         }
     }
 
@@ -212,6 +216,7 @@ class FirestoreRepository {
         }
     }
 
+    /** Vraća false ako je korisničko ime zauzeto. */
     suspend fun createUser(
         username: String,
         firstName: String,
@@ -219,37 +224,27 @@ class FirestoreRepository {
         phoneNumber: String,
         photoUri: Uri?
     ): Boolean {
-        return try {
-            Log.d(TAG, "Creating user: $username, photoUri=$photoUri")
-
-            val photoUrl = if (photoUri != null) {
-                Log.d(TAG, "Uploading photo for user: $username")
-                val url = uploadUserPhoto(username, photoUri)
-                Log.d(TAG, "Photo upload result: $url")
-                url
+        val userRef = usersCollection.document(username)
+        val user = UserScoreEntity(
+            username = username,
+            firstName = firstName,
+            lastName = lastName,
+            phoneNumber = phoneNumber
+        )
+        val created = db.runTransaction { transaction ->
+            if (transaction.get(userRef).exists()) {
+                false
             } else {
-                Log.d(TAG, "No photo provided for user: $username")
-                ""
+                transaction.set(userRef, user)
+                true
             }
+        }.await()
 
-            val user = UserScoreEntity(
-                username = username,
-                points = 0,
-                poisAdded = 0,
-                quizzesCompleted = 0,
-                firstName = firstName,
-                lastName = lastName,
-                phoneNumber = phoneNumber,
-                photoUrl = photoUrl ?: ""
-            )
-            Log.d(TAG, "Saving user to Firestore: $user")
-            usersCollection.document(username).set(user).await()
-            Log.d(TAG, "User created successfully with full data: $username")
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Error creating user with full data: $username", e)
-            false
+        // Slika ide tek kad je ime rezervisano, da ne bi prepisala tuđu.
+        if (created && photoUri != null) {
+            uploadUserPhoto(username, photoUri)?.let { userRef.update("photoUrl", it).await() }
         }
+        return created
     }
 
     // Optimizovano - batch operacija za atomic update
@@ -279,68 +274,6 @@ class FirestoreRepository {
             } catch (e2: Exception) {
                 Log.e(TAG, "Fallback also failed", e2)
             }
-        }
-    }
-
-    // Nova funkcija - atomski ažurira poene i broj tačnih odgovora na kviz
-    suspend fun addQuizCompletion(username: String, pointsDelta: Int) {
-        try {
-            Log.d(TAG, "🎯 addQuizCompletion called for $username")
-            createUserIfMissing(username)
-
-            val docRef = usersCollection.document(username)
-
-            // FORSIRA kreiranje polja pomoću SET sa merge opcijom
-            val doc = docRef.get().await()
-            val currentPoints = doc.getLong("points")?.toInt() ?: 0
-            val currentQuizzes = doc.getLong("quizzesCompleted")?.toInt() ?: 0
-
-            val newPoints = (currentPoints + pointsDelta).coerceAtLeast(0)
-            val newQuizzes = currentQuizzes + 1
-
-            Log.d(TAG, "📊 Current: points=$currentPoints, quizzes=$currentQuizzes")
-            Log.d(TAG, "📈 New: points=$newPoints, quizzes=$newQuizzes")
-
-            // Koristi SET sa merge da forsira kreiranje polja
-            docRef.set(mapOf(
-                "points" to newPoints,
-                "quizzesCompleted" to newQuizzes
-            ), com.google.firebase.firestore.SetOptions.merge()).await()
-
-            Log.d(TAG, "✅ Quiz completion recorded!")
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ Error recording quiz completion", e)
-        }
-    }
-
-    // Nova funkcija - atomski ažurira broj dodanih POI-jeva
-    suspend fun addPoiCreation(username: String, pointsDelta: Int) {
-        try {
-            Log.d(TAG, "🏗️ addPoiCreation called for $username")
-            createUserIfMissing(username)
-
-            val docRef = usersCollection.document(username)
-
-            // FORSIRA kreiranje polja pomoću SET sa merge opcijom
-            val doc = docRef.get().await()
-            val currentPoints = doc.getLong("points")?.toInt() ?: 0
-            val currentPoisAdded = doc.getLong("poisAdded")?.toInt() ?: 0
-
-            val newPoints = (currentPoints + pointsDelta).coerceAtLeast(0)
-            val newPoisAdded = currentPoisAdded + 1
-
-            Log.d(TAG, "📊 Current: points=$currentPoints, poisAdded=$currentPoisAdded")
-            Log.d(TAG, "📈 New: points=$newPoints, poisAdded=$newPoisAdded")
-
-            // Koristi SET sa merge da forsira kreiranje polja
-            docRef.set(mapOf(
-                "points" to newPoints,
-                "poisAdded" to newPoisAdded
-            ), com.google.firebase.firestore.SetOptions.merge()).await()
-
-            Log.d(TAG, "✅ POI creation recorded!")
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ Error recording POI creation", e)
         }
     }
 
@@ -376,30 +309,17 @@ class FirestoreRepository {
         return try {
             Log.d(TAG, "Updating user profile: $username, photoUri=$photoUri")
 
-            val existingUser = getUserByUsername(username)
-            if (existingUser == null) {
-                Log.e(TAG, "User not found: $username")
-                return false
-            }
-
-            val photoUrl = if (photoUri != null) {
-                Log.d(TAG, "Uploading new photo for user: $username")
-                val url = uploadUserPhoto(username, photoUri)
-                Log.d(TAG, "New photo upload result: $url")
-                url ?: existingUser.photoUrl
-            } else {
-                existingUser.photoUrl
-            }
-
-            val updatedUser = existingUser.copy(
-                firstName = firstName,
-                lastName = lastName,
-                phoneNumber = phoneNumber,
-                photoUrl = photoUrl
+            val changes = mutableMapOf<String, Any>(
+                "firstName" to firstName,
+                "lastName" to lastName,
+                "phoneNumber" to phoneNumber
             )
+            if (photoUri != null) {
+                changes["photoUrl"] = uploadUserPhoto(username, photoUri) ?: return false
+            }
 
-            Log.d(TAG, "Saving updated user to Firestore: $updatedUser")
-            usersCollection.document(username).set(updatedUser).await()
+            // Transakcija jer update() bez interneta čeka zauvek
+            db.runTransaction { it.update(usersCollection.document(username), changes) }.await()
             Log.d(TAG, "User profile updated successfully: $username")
             true
         } catch (e: Exception) {

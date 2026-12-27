@@ -30,72 +30,14 @@ class Repository private constructor(context: Context) {
             emit(emptyList())
         }
 
-    suspend fun addPoi(poi: PoiEntity) {
-        try {
-            val poiId = firestore.addPoi(poi)
-            ensureUser(poi.author)
-            // Koristi novu funkciju koja ažuruje i poene i broj dodanih POI-jeva
-            firestore.addPoiCreation(poi.author, 5)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error adding POI", e)
-            throw e
-        }
-    }
+    suspend fun addPoi(poi: PoiEntity) = firestore.addPoi(poi, points = 5)
 
-    suspend fun answerQuiz(firestoreId: String, username: String, answer: String): Boolean {
+    suspend fun answerQuiz(firestoreId: String, username: String, answer: String): QuizResult {
         return try {
-            Log.d(TAG, "========================================")
-            Log.d(TAG, "ANSWERING QUIZ")
-            Log.d(TAG, "POI ID: $firestoreId")
-            Log.d(TAG, "Username: $username")
-            Log.d(TAG, "User answer: $answer")
-
-            val poi = firestore.getPoiById(firestoreId) ?: run {
-                Log.e(TAG, "POI not found: $firestoreId")
-                return false
-            }
-
-            Log.d(TAG, "POI loaded from Firestore: ${poi.title}")
-            Log.d(TAG, "AnsweredBy list: ${poi.answeredBy}")
-            Log.d(TAG, "AnsweredBy size: ${poi.answeredBy.size}")
-
-            if (poi.answeredBy.contains(username)) {
-                Log.d(TAG, "❌ User $username has already answered this quiz correctly!")
-                Log.d(TAG, "========================================")
-                return false
-            }
-
-            Log.d(TAG, "✓ User has NOT answered yet, proceeding...")
-            Log.d(TAG, "POI correct answer: '${poi.quizAnswer}'")
-            Log.d(TAG, "User answer: '$answer'")
-
-            val correct = poi.quizAnswer.trim().equals(answer.trim(), ignoreCase = true)
-            Log.d(TAG, "Answer is correct: $correct")
-
-            if (correct) {
-                Log.d(TAG, "✓ CORRECT ANSWER! Adding ${poi.scoreValue} points to $username")
-                ensureUser(username)
-                // Koristi novu funkciju koja ažurira i poene i broj tačnih odgovora
-                firestore.addQuizCompletion(username, poi.scoreValue)
-
-                val updatedAnsweredBy = poi.answeredBy + username
-                Log.d(TAG, "Updating answeredBy list from ${poi.answeredBy} to $updatedAnsweredBy")
-
-                firestore.updatePoi(
-                    poi.copy(
-                        lastInteractionAt = System.currentTimeMillis(),
-                        answeredBy = updatedAnsweredBy
-                    )
-                )
-                Log.d(TAG, "POI updated in Firestore with new answeredBy list")
-            } else {
-                Log.d(TAG, "✗ INCORRECT ANSWER")
-            }
-            Log.d(TAG, "========================================")
-            correct
+            firestore.answerQuiz(firestoreId, username, answer)
         } catch (e: Exception) {
             Log.e(TAG, "Error answering quiz", e)
-            false
+            QuizResult.ERROR
         }
     }
 
@@ -122,14 +64,7 @@ class Repository private constructor(context: Context) {
         lastName: String,
         phoneNumber: String,
         photoUri: android.net.Uri?
-    ): Boolean {
-        return try {
-            firestore.createUser(username, firstName, lastName, phoneNumber, photoUri)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error creating user", e)
-            false
-        }
-    }
+    ): Boolean = firestore.createUser(username, firstName, lastName, phoneNumber, photoUri)
 
     suspend fun getUserData(username: String): UserScoreEntity? {
         return try {
@@ -160,6 +95,14 @@ class Repository private constructor(context: Context) {
     } catch (e: Exception) {
         Log.e(TAG, "Error getting current username", e)
         null
+    }
+
+    suspend fun clearUsername() {
+        try {
+            userPrefs.clearUsername()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error clearing username", e)
+        }
     }
 
     suspend fun setUsername(name: String) {
