@@ -36,7 +36,10 @@ async function migrate({ db, auth, apply = false, backupFile, log = console.log 
 
   const legacy = users.docs.filter((d) => !uids.has(d.id));
   const owners = matchOwners(accounts, new Set(legacy.map((d) => d.id)));
-  const migratedUids = new Set(users.docs.filter((d) => uids.has(d.id)).map((d) => d.id));
+  const migrated = users.docs.filter((d) => uids.has(d.id));
+  const migratedUids = new Set(migrated.map((d) => d.id));
+  // Includes profiles moved by an earlier, interrupted run
+  const uidByName = new Map(migrated.map((d) => [d.get("username"), d.id]));
   const takenKeys = new Set((await db.collection("usernames").get()).docs.map((d) => d.id));
   const steps = [];
 
@@ -47,7 +50,6 @@ async function migrate({ db, auth, apply = false, backupFile, log = console.log 
     if (!uid || migratedUids.has(uid) || takenKeys.has(key)) {
       const reason = !uid ? "no account" : "account or username already taken";
       log(`PARK   users/${doc.id} -> legacy_users/${doc.id} (${reason})`);
-      owners.delete(doc.id);
       steps.push((batch) => {
         batch.set(db.doc(`legacy_users/${doc.id}`), old);
         batch.delete(doc.ref);
@@ -55,7 +57,10 @@ async function migrate({ db, auth, apply = false, backupFile, log = console.log 
       continue;
     }
     takenKeys.add(key);
+    uidByName.set(doc.id.trim(), uid);
     log(`MOVE   users/${doc.id} -> users/${uid} (${old.points ?? 0} points)`);
+    const sameName = accounts.filter((a) => a.displayName === doc.id);
+    if (sameName.length > 1) log(`CHECK  ${sameName.length} accounts are named "${doc.id}", the newest one gets the profile`);
     steps.push((batch) => {
       batch.set(db.doc(`usernames/${key}`), { uid });
       batch.set(db.doc(`users/${uid}`), {
@@ -77,13 +82,13 @@ async function migrate({ db, auth, apply = false, backupFile, log = console.log 
   for (const doc of pois.docs.filter((d) => d.get("quizAnswer") !== undefined)) {
     const { quizAnswer, ...poi } = doc.data();
     const answeredBy = poi.answeredBy ?? [];
-    const answeredUids = answeredBy.map((name) => owners.get(name)).filter(Boolean);
+    const answeredUids = answeredBy.map((name) => uidByName.get(name.trim())).filter(Boolean);
     log(`PLACE  pois/${doc.id} "${poi.title}": answer hidden, ${answeredUids.length}/${answeredBy.length} players matched`);
     steps.push((batch) => {
       batch.set(doc.ref, {
         ...poi,
         scoreValue: poi.scoreValue ?? 10,
-        authorUid: owners.get(poi.author) ?? "",
+        authorUid: uidByName.get(poi.author?.trim()) ?? "",
         answeredBy: answeredUids,
       });
       batch.set(doc.ref.collection("private").doc("quiz"), { answer: quizAnswer });

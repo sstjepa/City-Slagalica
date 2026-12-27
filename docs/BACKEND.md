@@ -43,6 +43,7 @@ npm run migrate -- --apply     # pravi rezervnu kopiju, pa upisuje
 ```
 
 - `MOVE`: profil prelazi na nalog sa istim imenom, uz sve poene.
+- `CHECK`: više naloga ima isto ime, pa profil dobija najnoviji. Proveri da li je to pravi.
 - `PARK`: profil nema nalog ili je ime zauzeto. Ostaje u `legacy_users`, ništa se ne briše.
 - `PLACE`: tačan odgovor se sklanja iz javnog dela mesta.
 
