@@ -179,7 +179,9 @@ class FirestoreRepository {
     }
 
     fun observeUserLocations(): Flow<List<UserLocationEntity>> = callbackFlow {
+        // Bez uslova bi svako otvaranje mape čitalo i lokacije svih koji su ikad koristili aplikaciju
         val listener = userLocationsCollection
+            .whereGreaterThan("timestamp", System.currentTimeMillis() - 5 * 60 * 1000)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(TAG, "Error observing user locations", error)

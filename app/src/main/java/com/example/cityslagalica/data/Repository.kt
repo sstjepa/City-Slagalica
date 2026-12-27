@@ -81,12 +81,11 @@ class Repository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun clearLastSavedLocation() {
+    suspend fun clearPrefs() {
         try {
-            userPrefs.clearLastLocation()
-            Log.d(TAG, "Last saved location cleared")
+            userPrefs.clear()
         } catch (e: Exception) {
-            Log.e(TAG, "Error clearing last location", e)
+            Log.e(TAG, "Error clearing preferences", e)
         }
     }
 }

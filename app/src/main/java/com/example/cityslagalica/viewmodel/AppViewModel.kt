@@ -14,6 +14,7 @@ import com.example.cityslagalica.data.QuizResult
 import com.example.cityslagalica.data.Repository
 import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.location.LocationTracker
+import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.withinRadius
 import com.example.cityslagalica.worker.LocationTrackingWorker
@@ -65,6 +66,16 @@ class AppViewModel(private val context: Context) : ViewModel() {
             SharingStarted.Eagerly,
             if (auth.currentUser == null) Session.SignedOut else Session.Loading
         )
+
+    val shareLocation: StateFlow<Boolean> = repo.userPrefs.shareLocation
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setShareLocation(share: Boolean) {
+        viewModelScope.launch {
+            repo.userPrefs.setShareLocation(share)
+            if (!share) removeMyLocation()
+        }
+    }
 
     // Ime, prezime i telefon prijavljenog korisnika
     val privateProfile: StateFlow<PrivateProfile?> = currentUid
@@ -118,9 +129,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val _leaderboardRadiusMeters = MutableStateFlow(10000.0)
     val leaderboardRadiusMeters: StateFlow<Double> = _leaderboardRadiusMeters.asStateFlow()
 
-    // Tracking notified POIs to avoid spam
-    private val notifiedPois = mutableSetOf<String>()
-
     private var locationJob: Job? = null
     private var proximityJob: Job? = null
 
@@ -140,14 +148,14 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // User locations from Firestore
+    // User locations from Firestore, samo dok je mapa otvorena
     val userLocations: StateFlow<List<com.example.cityslagalica.data.UserLocationEntity>> = whileSignedIn { repo.observeUserLocations() }
         .catch { e ->
             Log.e(TAG, "Error observing user locations", e)
             emit(emptyList())
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Unique authors from all POIs - optimizovano sa distinctUntilChanged
     val uniqueAuthors: StateFlow<List<String>> = allPois
@@ -289,22 +297,32 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
-        auth.addAuthStateListener { _currentUid.value = it.currentUser?.uid }
+        auth.addAuthStateListener {
+            val uid = it.currentUser?.uid
+            if (uid == currentUid.value) return@addAuthStateListener
+            _currentUid.value = uid
+            updateLocationWork()
+        }
 
-        // Automatski šalji lokaciju u Firestore svaki put kada se promeni
+        // Ako je korisnik uključio deljenje, šalji lokaciju kad se pomeri ili na 2 minuta (starije od 5 se ne prikazuju)
         viewModelScope.launch {
-            combine(myLocation.filterNotNull(), session) { location, _ -> location }
-                .debounce(3000) // Čekaj 3 sekunde između slanja da ne spamujemo
-                .collect { location ->
-                    try {
-                        val currentUser = auth.currentUser
-                        if (currentUser != null && _hasLocationPermission.value) {
-                            sendLocationToFirestore(location)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Error sending location to Firestore", e)
-                    }
+            var lastSent: Location? = null
+            var lastSentAt = 0L
+            combine(myLocation, session, shareLocation) { location, session, share ->
+                location.takeIf { share && session is Session.Ready }
+            }.collect { location ->
+                if (location == null) {
+                    lastSent = null
+                    return@collect
                 }
+                val now = System.currentTimeMillis()
+                val moved = lastSent?.distanceTo(location) ?: Float.MAX_VALUE
+                if (moved >= 25 || now - lastSentAt >= 2 * 60 * 1000) {
+                    sendLocationToFirestore(location)
+                    lastSent = location
+                    lastSentAt = now
+                }
+            }
         }
     }
 
@@ -422,20 +440,22 @@ class AppViewModel(private val context: Context) : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             // Lokacija mora da se obriše pre odjave, posle nje više nemamo pravo upisa
-            auth.currentUser?.uid?.let { uid ->
-                withTimeoutOrNull(3000) {
-                    runCatching {
-                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                            .collection("user_locations").document(uid).delete().await()
-                    }.onFailure { Log.e(TAG, "Failed to remove user location from Firestore", it) }
-                }
-            }
+            repo.userPrefs.setShareLocation(false)
+            removeMyLocation()
 
             auth.signOut()
-            workManager.cancelUniqueWork(LOCATION_WORK_NAME)
+            repo.clearPrefs()
+            NotificationHelper.forgetNotified(context)
+        }
+    }
 
-            repo.clearLastSavedLocation()
-            notifiedPois.clear()
+    private suspend fun removeMyLocation() {
+        val uid = auth.currentUser?.uid ?: return
+        withTimeoutOrNull(3000) {
+            runCatching {
+                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("user_locations").document(uid).delete().await()
+            }.onFailure { Log.e(TAG, "Failed to remove user location from Firestore", it) }
         }
     }
 
@@ -502,28 +522,28 @@ class AppViewModel(private val context: Context) : ViewModel() {
     // Notification methods
     fun onNotificationPermissionResult(granted: Boolean) {
         _hasNotificationPermission.value = granted
-        if (granted) {
-            // 15 minuta je najkraći period koji WorkManager dozvoljava
-            val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .build()
+        updateLocationWork()
+        if (granted) startProximityChecks()
+    }
 
-            workManager.enqueueUniquePeriodicWork(
-                LOCATION_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                workRequest
-            )
-
-            // Pokreni instant proveru blizine POI-eva
-            startProximityChecks()
-        } else {
-            // Cancel the work if permission is revoked
+    private fun updateLocationWork() {
+        if (currentUid.value == null || !_hasLocationPermission.value || !_hasNotificationPermission.value) {
             workManager.cancelUniqueWork(LOCATION_WORK_NAME)
+            return
         }
+        // 15 minuta je najkraći period koji WorkManager dozvoljava
+        val workRequest = PeriodicWorkRequestBuilder<LocationTrackingWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            LOCATION_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            workRequest
+        )
     }
 
     // Instant proximity checks - aktivno prati lokaciju i šalje notifikacije
@@ -535,52 +555,11 @@ class AppViewModel(private val context: Context) : ViewModel() {
             }
                 .debounce(2000) // Provera na svake 2 sekunde umesto konstantno
                 .collect { (location, pois) ->
-                    if (location != null && _hasNotificationPermission.value) {
-                        checkProximityAndNotify(location, pois)
+                    val uid = currentUid.value
+                    if (location != null && uid != null) {
+                        NotificationHelper.notifyNearby(context, uid, location, pois)
                     }
                 }
-        }
-    }
-
-    private fun checkProximityAndNotify(location: Location, pois: List<PoiEntity>) {
-        try {
-            val userPos = GeoPoint(location.latitude, location.longitude)
-
-            // Optimizacija: prvo filtriraj bliske POI-eve pa tek onda procesuj
-            val nearbyPois = pois.filter { poi ->
-                val distance = com.example.cityslagalica.util.distanceMeters(
-                    userPos,
-                    GeoPoint(poi.lat, poi.lng)
-                )
-                distance <= 150.0 // Malo veći radius za pre-filtering
-            }
-
-            nearbyPois.forEach { poi ->
-                val poiPos = GeoPoint(poi.lat, poi.lng)
-                val distance = com.example.cityslagalica.util.distanceMeters(userPos, poiPos)
-
-                // Ako je POI blizu (<100m) i nije već notifikovan
-                if (distance <= 100.0 && !notifiedPois.contains(poi.firestoreId)) {
-                    Log.d(TAG, "POI '${poi.title}' is nearby! Sending notification...")
-
-                    // Pošalji notifikaciju
-                    com.example.cityslagalica.notification.NotificationHelper.showPoiProximityNotification(
-                        context,
-                        poi.title,
-                        distance.toInt(),
-                        poi.firestoreId.hashCode()
-                    )
-
-                    notifiedPois.add(poi.firestoreId)
-                }
-
-                // Ako se korisnik udaljio, ukloni iz notifikovanih
-                if (distance > 150.0) {
-                    notifiedPois.remove(poi.firestoreId)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking proximity", e)
         }
     }
 
@@ -657,39 +636,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 Log.e(TAG, "Error updating profile", e)
                 onResult(false, "Greška pri ažuriranju profila")
             }
-        }
-    }
-
-    // Instant notification for new POIs
-    private fun notifyNewPoi(poi: PoiEntity) {
-        try {
-            // Check if the user is within the radius
-            val userLocation = myLocation.value
-            val center = userLocation?.let { GeoPoint(it.latitude, it.longitude) }
-            val inRadius = center?.let { withinRadius(it, GeoPoint(poi.lat, poi.lng), radiusMeters.value) } ?: false
-
-            if (inRadius) {
-                // Check if the user has not been notified about this POI yet
-                if (!notifiedPois.contains(poi.firestoreId)) {
-                    Log.d(TAG, "New POI nearby: ${poi.title} by ${poi.author}")
-
-                    // Pošalji notifikaciju
-                    com.example.cityslagalica.notification.NotificationHelper.showPoiProximityNotification(
-                        context,
-                        poi.title,
-                        com.example.cityslagalica.util.distanceMeters(
-                            center!!,
-                            GeoPoint(poi.lat, poi.lng)
-                        ).toInt(),
-                        poi.firestoreId.hashCode()
-                    )
-
-                    // Add the POI to the notified set
-                    notifiedPois.add(poi.firestoreId)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in instant notification", e)
         }
     }
 

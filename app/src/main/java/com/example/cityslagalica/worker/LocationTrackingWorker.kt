@@ -8,8 +8,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.cityslagalica.data.Repository
 import com.example.cityslagalica.notification.NotificationHelper
-import com.example.cityslagalica.util.GeoPoint
-import com.example.cityslagalica.util.distanceMeters
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.firebase.auth.FirebaseAuth
@@ -25,8 +23,6 @@ class LocationTrackingWorker(
 
     companion object {
         const val TAG = "LocationTrackingWorker"
-        private const val PROXIMITY_THRESHOLD_METERS = 100.0
-        private const val NOTIFIED_POIS_KEY = "notified_pois"
         private const val LOCATION_TIMEOUT_MS = 10_000L // 10 sekundi timeout
     }
 
@@ -69,13 +65,13 @@ class LocationTrackingWorker(
 
             // Paralelno izvršavanje umesto sekvencijalnog
             try {
-                sendLocationToFirebase(currentUser.uid, location)
+                if (repository.userPrefs.shareLocation.first()) sendLocationToFirebase(currentUser.uid, location)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send location, but continuing", e)
             }
 
             try {
-                checkPoiProximityAndNotify(location)
+                checkPoiProximityAndNotify(currentUser.uid, location)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to check POI proximity", e)
             }
@@ -121,69 +117,8 @@ class LocationTrackingWorker(
         }
     }
 
-    private suspend fun checkPoiProximityAndNotify(location: Location) {
-        try {
-            // Optimizacija: timeout za POI fetch
-            val allPois = withTimeoutOrNull(5000L) {
-                repository.observePois().first()
-            }
-
-            if (allPois.isNullOrEmpty()) {
-                Log.d(TAG, "No POIs available")
-                return
-            }
-
-            val userLocation = GeoPoint(location.latitude, location.longitude)
-
-            val prefs = applicationContext.getSharedPreferences("location_prefs", Context.MODE_PRIVATE)
-            val notifiedPois = prefs.getStringSet(NOTIFIED_POIS_KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
-
-            var hasChanges = false
-
-            // Optimizacija: prvo filtriraj bliske POI-eve
-            val nearbyPois = allPois.filter { poi ->
-                distanceMeters(userLocation, GeoPoint(poi.lat, poi.lng)) <= 150.0
-            }
-
-            Log.d(TAG, "Found ${nearbyPois.size} nearby POIs (within 150m)")
-
-            nearbyPois.forEach { poi ->
-                val poiLocation = GeoPoint(poi.lat, poi.lng)
-                val distance = distanceMeters(userLocation, poiLocation)
-
-                if (distance <= PROXIMITY_THRESHOLD_METERS) {
-                    if (!notifiedPois.contains(poi.firestoreId)) {
-                        Log.d(TAG, "POI ${poi.title} is nearby (${distance.toInt()}m) - sending notification")
-
-                        NotificationHelper.showPoiProximityNotification(
-                            applicationContext,
-                            poi.title,
-                            distance.toInt(),
-                            poi.firestoreId.hashCode()
-                        )
-
-                        notifiedPois.add(poi.firestoreId)
-                        hasChanges = true
-                    }
-                } else if (distance > 150.0) {
-                    // Korisnik se udaljio
-                    if (notifiedPois.remove(poi.firestoreId)) {
-                        hasChanges = true
-                    }
-                }
-            }
-
-            // Sačuvaj izmene samo ako ih ima
-            if (hasChanges) {
-                prefs.edit()
-                    .putStringSet(NOTIFIED_POIS_KEY, notifiedPois)
-                    .apply()
-                Log.d(TAG, "Notified POIs updated: ${notifiedPois.size} tracked")
-            }
-
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking POI proximity", e)
-            throw e
-        }
+    private suspend fun checkPoiProximityAndNotify(uid: String, location: Location) {
+        val allPois = withTimeoutOrNull(5000L) { repository.observePois().first() } ?: return
+        NotificationHelper.notifyNearby(applicationContext, uid, location, allPois)
     }
 }

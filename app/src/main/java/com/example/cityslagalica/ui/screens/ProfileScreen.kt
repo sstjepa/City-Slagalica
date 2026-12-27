@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
@@ -32,6 +34,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
     val session by viewModel.session.collectAsState()
     val user = (session as? Session.Ready)?.user ?: return
     val privateProfile by viewModel.privateProfile.collectAsState()
+    val shareLocation by viewModel.shareLocation.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showEditDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -166,6 +169,39 @@ fun ProfileScreen(viewModel: AppViewModel) {
                 value = "${user.quizzesCompleted}",
                 color = MaterialTheme.colorScheme.tertiary
             )
+
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                "PRIVATNOST",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .toggleable(
+                            value = shareLocation,
+                            role = Role.Switch,
+                            onValueChange = viewModel::setShareLocation
+                        )
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Deli moju lokaciju", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Dok koristite aplikaciju, drugi igrači na mapi vide gde ste i vaše korisničko ime.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Switch(checked = shareLocation, onCheckedChange = null)
+                }
+            }
 
             Spacer(Modifier.height(24.dp))
 

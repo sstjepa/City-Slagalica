@@ -34,4 +34,14 @@ class RulesTest {
         assertTrue(withinRadius(center, GeoPoint(44.8128, 20.4612), 50.0)) // ~33 m
         assertFalse(withinRadius(center, GeoPoint(44.8135, 20.4612), 50.0)) // ~111 m
     }
+
+    @Test
+    fun `a place is announced once per visit`() {
+        val near = updateNotified(emptySet(), mapOf("a" to 90.0, "b" to 120.0))
+        assertEquals(setOf("a"), near)
+        assertEquals("still around, no second notification", near, updateNotified(near, mapOf("a" to 140.0, "b" to 120.0)))
+        val left = updateNotified(near, mapOf("a" to 160.0, "b" to 200.0))
+        assertEquals(emptySet<String>(), left)
+        assertEquals("a new visit counts again", setOf("a"), updateNotified(left, mapOf("a" to 99.0)))
+    }
 }

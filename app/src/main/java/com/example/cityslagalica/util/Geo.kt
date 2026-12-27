@@ -20,3 +20,13 @@ fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
 fun withinRadius(center: GeoPoint, point: GeoPoint, radiusMeters: Double): Boolean =
     distanceMeters(center, point) <= radiusMeters
 
+const val QUIZ_UNLOCK_METERS = 50.0
+private const val NOTIFY_METERS = 100.0
+private const val FORGET_METERS = 150.0
+
+/**
+ * IDs of the places the user has been told about, after a move. A new ID means a notification is due.
+ * A place is forgotten only beyond 150 m, so walking along the 100 m edge doesn't repeat the notification.
+ */
+fun updateNotified(notified: Set<String>, distances: Map<String, Double>): Set<String> =
+    distances.filter { (id, meters) -> meters <= NOTIFY_METERS || (meters <= FORGET_METERS && id in notified) }.keys

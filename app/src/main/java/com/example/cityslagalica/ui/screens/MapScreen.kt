@@ -13,8 +13,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.QuizResult
+import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
 import com.example.cityslagalica.viewmodel.AppViewModel
@@ -53,7 +55,7 @@ fun MapScreen(
     val myLocation by viewModel.myLocation.collectAsState()
     val allPois by viewModel.allPois.collectAsState()
     val filteredPois by viewModel.filteredPois.collectAsState()
-    val userLocations by viewModel.userLocations.collectAsState()
+    val userLocations by viewModel.userLocations.collectAsStateWithLifecycle()
     val currentUid by viewModel.currentUid.collectAsState()
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
     var showQuizDialog by remember { mutableStateOf(false) }
@@ -308,11 +310,11 @@ fun MapScreen(
                                 Text(
                                     "Udaljenost: ${distance.toInt()}m",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (distance <= 50) MaterialTheme.colorScheme.primary
+                                    color = if (distance <= QUIZ_UNLOCK_METERS) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                 )
 
-                                if (distance <= 50) {
+                                if (distance <= QUIZ_UNLOCK_METERS) {
                                     Spacer(Modifier.height(8.dp))
 
                                     if (hasAlreadyAnswered) {
