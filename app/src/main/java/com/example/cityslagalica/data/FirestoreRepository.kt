@@ -241,7 +241,6 @@ data class PoiFirestoreModel(
 ) {
     fun toEntity(firestoreId: String): PoiEntity {
         return PoiEntity(
-            id = firestoreId.hashCode().toLong(),
             firestoreId = firestoreId,
             title = title,
             description = description,

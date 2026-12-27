@@ -16,7 +16,7 @@ import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.location.LocationTracker
 import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.util.GeoPoint
-import com.example.cityslagalica.util.withinRadius
+import com.example.cityslagalica.util.PoiFilter
 import com.example.cityslagalica.worker.LocationTrackingWorker
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -110,25 +110,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val _filterDescription = MutableStateFlow("")
     val filterDescription: StateFlow<String> = _filterDescription.asStateFlow()
 
-    private val _filterDateFrom = MutableStateFlow<Long?>(null)
-    val filterDateFrom: StateFlow<Long?> = _filterDateFrom.asStateFlow()
-
-    private val _filterDateTo = MutableStateFlow<Long?>(null)
-    val filterDateTo: StateFlow<Long?> = _filterDateTo.asStateFlow()
-
-    private val _filterByLastInteraction = MutableStateFlow(false)
-    val filterByLastInteraction: StateFlow<Boolean> = _filterByLastInteraction.asStateFlow()
-
-    // Leaderboard filteri
-    private val _filterUsername = MutableStateFlow("")
-    val filterUsername: StateFlow<String> = _filterUsername.asStateFlow()
-
-    private val _filterMinPoints = MutableStateFlow(0)
-    val filterMinPoints: StateFlow<Int> = _filterMinPoints.asStateFlow()
-
-    private val _leaderboardRadiusMeters = MutableStateFlow(10000.0)
-    val leaderboardRadiusMeters: StateFlow<Double> = _leaderboardRadiusMeters.asStateFlow()
-
     private var locationJob: Job? = null
     private var proximityJob: Job? = null
 
@@ -171,83 +152,12 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Optimizovano filtriranje - nested combine za više od 5 flow-ova
-    val filteredPois: StateFlow<List<PoiEntity>> = allPois.combine(myLocation) { pois, loc ->
-        pois to loc
-    }.combine(radiusMeters) { (pois, loc), radius ->
-        Triple(pois, loc, radius)
-    }.combine(filterAuthor.debounce(300)) { triple, author ->
-        listOf(triple.first, triple.second, triple.third, author)
-    }.combine(filterCategory.debounce(300)) { list, category ->
-        list + category
-    }.combine(filterTitle.debounce(300)) { list, title ->
-        list + title
-    }.combine(filterDescription.debounce(300)) { list, description ->
-        list + description
-    }.combine(filterDateFrom) { list, dateFrom ->
-        list + dateFrom
-    }.combine(filterDateTo) { list, dateTo ->
-        list + dateTo
-    }.combine(filterByLastInteraction) { list, byLastInteraction ->
-        @Suppress("UNCHECKED_CAST")
-        val pois = list[0] as List<PoiEntity>
-        val loc = list[1] as Location?
-        val radius = list[2] as Double
-        val author = list[3] as String
-        val category = list[4] as String
-        val title = list[5] as String
-        val description = list[6] as String
-        val dateFrom = list[7] as Long?
-        val dateTo = list[8] as Long?
+    private val poiFilter: Flow<PoiFilter> =
+        combine(filterTitle, filterDescription, filterCategory, filterAuthor, radiusMeters, ::PoiFilter)
+            .debounce(300)
 
-        if (pois.isEmpty()) return@combine emptyList()
-
-        try {
-            val center = loc?.let { GeoPoint(it.latitude, it.longitude) }
-
-            pois.filter { poi ->
-                // Filter by author
-                if (author.isNotBlank() && poi.author != author) {
-                    return@filter false
-                }
-
-                // Filter by radius (samo ako je aktiviran mali radius)
-                if (radius <= 1000.0 && center != null) {
-                    if (!withinRadius(center, GeoPoint(poi.lat, poi.lng), radius)) {
-                        return@filter false
-                    }
-                }
-
-                // Filter by category
-                if (category.isNotBlank() && poi.category != category) {
-                    return@filter false
-                }
-
-                // Filter by title
-                if (title.isNotBlank() && !poi.title.contains(title, ignoreCase = true)) {
-                    return@filter false
-                }
-
-                // Filter by description
-                if (description.isNotBlank() && !poi.description.contains(description, ignoreCase = true)) {
-                    return@filter false
-                }
-
-                // Filter by date range
-                val dateToCheck = if (byLastInteraction) poi.lastInteractionAt else poi.createdAt
-                if (dateFrom != null && dateToCheck < dateFrom) {
-                    return@filter false
-                }
-                if (dateTo != null && dateToCheck > dateTo) {
-                    return@filter false
-                }
-
-                true
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error filtering POIs", e)
-            pois
-        }
+    val filteredPois: StateFlow<List<PoiEntity>> = combine(allPois, myLocation, poiFilter) { pois, location, filter ->
+        filter.apply(pois, location?.let { GeoPoint(it.latitude, it.longitude) })
     }
         .distinctUntilChanged() // Ne emituj ako se lista nije promenila
         .flowOn(Dispatchers.Default)
@@ -260,40 +170,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
             emit(emptyList())
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
-
-    // Optimizovano filtriranje leaderboard-a
-    val filteredLeaderboard: StateFlow<List<UserScoreEntity>> = combine(
-        leaderboard,
-        myLocation,
-        leaderboardRadiusMeters,
-        filterUsername.debounce(300),
-        filterMinPoints
-    ) { users, loc, radius, username, minPoints ->
-
-        if (users.isEmpty()) return@combine emptyList()
-
-        try {
-            users.filter { user ->
-                // Filter by username
-                if (username.isNotBlank() && !user.username.contains(username, ignoreCase = true)) {
-                    return@filter false
-                }
-
-                // Filter by minimum points
-                if (user.points < minPoints) {
-                    return@filter false
-                }
-
-                true
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error filtering leaderboard", e)
-            users
-        }
-    }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
@@ -569,15 +445,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
     fun updateFilterCategory(category: String) { _filterCategory.value = category }
     fun updateFilterTitle(title: String) { _filterTitle.value = title }
     fun updateFilterDescription(description: String) { _filterDescription.value = description }
-    fun updateFilterDateFrom(dateFrom: Long?) { _filterDateFrom.value = dateFrom }
-    fun updateFilterDateTo(dateTo: Long?) { _filterDateTo.value = dateTo }
-    fun toggleFilterByLastInteraction() { _filterByLastInteraction.value = !_filterByLastInteraction.value }
-
-    // Leaderboard filter methods
-    fun updateFilterUsername(username: String) { _filterUsername.value = username }
-    fun updateFilterMinPoints(minPoints: Int) { _filterMinPoints.value = minPoints }
-    fun updateLeaderboardRadius(radius: Double) { _leaderboardRadiusMeters.value = radius }
-
     // POI methods
     fun addPoi(
         title: String,

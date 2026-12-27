@@ -14,6 +14,7 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
 
 2. **Bottom Navigation Pattern**
    - Mapa - Prikaz svih POI-eva na Google Maps
+   - Lista - Svi POI-evi sa pretragom i filterima
    - Dodaj - Kreiranje novih lokacija
    - Rang Lista - Takmičenje sa drugim korisnicima
    - Profil - Korisnički podaci i statistika
@@ -21,7 +22,8 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
 3. **Google Maps Integracija**
    - Prikaz trenutne lokacije korisnika
    - Markeri za sve POI-eve
-   - Radius pretraga (1000m)
+   - Pretraga i filteri: naziv, opis, kategorija, autor i udaljenost (100 do 1000m)
+   - Lokacije drugih igrača koji su uključili deljenje
    - Info kartice za svaku lokaciju
 
 4. **Kviz Sistem**
@@ -36,52 +38,38 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
    - Automatsko dodavanje poena (5 poena)
 
 6. **Rang Lista**
-   - Prikaz svih korisnika sortirano po poenima
+   - Prvih 20 korisnika po poenima
    - Highlighting trenutnog korisnika
    - Medalje za prva tri mesta (🥇🥈🥉)
 
-7. **Korisničk Profil**
-   - Statistika korisnika (poeni, broj dodanih lokacija)
-   - Odjava sa sistema
-   - Pravila korišćenja
+7. **Korisnički Profil**
+   - Izmena imena, telefona i fotografije
+   - Statistika korisnika (poeni, dodate lokacije, tačni odgovori)
+   - Prekidač za deljenje lokacije sa drugim igračima
 
-8. **Room Database (Lokalno)**
-   - POI entiteti sa svim atributima
-   - UserScore entiteti za rang listu
-   - DAO objekti za CRUD operacije
+8. **Obaveštenja**
+   - Kada je nerešen kviz na manje od 100m, dok je aplikacija otvorena
 
-9. **DataStore**
-   - Čuvanje korisničkog imena lokalno
+9. **Podaci**
+   - Firestore i Storage čuvaju podatke, a poene i odgovore vode Cloud Functions ([docs/BACKEND.md](docs/BACKEND.md))
+   - DataStore na telefonu pamti poslednju poziciju i izbor za deljenje lokacije
 
 ## 🏗️ Arhitektura
 
 ```
-app/
-├── data/
-│   ├── AppDatabase.kt          # Room database
-│   ├── PoiEntity.kt            # POI model
-│   ├── PoiDao.kt               # POI DAO
-│   ├── UserScore.kt            # User score model
-│   ├── UserScoreDao.kt         # User score DAO
-│   ├── Repository.kt           # Data repository
-│   └── UserPrefs.kt            # DataStore preferences
-├── location/
-│   └── LocationTracker.kt      # GPS tracking
-├── ui/
-│   ├── AppNavHost.kt           # Navigation setup
-│   ├── screens/
-│   │   ├── AuthenticationScreen.kt  # Login/Register
-│   │   ├── MapScreen.kt             # Map with POIs
-│   │   ├── AddPoiScreen.kt          # Add new POI
-│   │   ├── LeaderboardScreen.kt     # Ranking
-│   │   └── ProfileScreen.kt         # User profile
-│   └── theme/
-│       └── Theme.kt            # Material3 theme
-├── util/
-│   └── Geo.kt                  # Geo calculations
-├── viewmodel/
-│   └── AppViewModel.kt         # Main ViewModel
-└── MainActivity.kt             # Entry point
+app/src/main/java/com/example/cityslagalica/
+├── data/            # Firestore, Storage, funkcije i DataStore
+├── location/        # GPS praćenje
+├── notification/    # Obaveštenja o mestima u blizini
+├── ui/              # Navigacija, ekrani i tema
+├── util/            # Udaljenost, filteri, pravila, fotografije
+├── viewmodel/       # AppViewModel
+├── worker/          # Periodična provera okoline
+└── MainActivity.kt
+functions/           # Cloud Functions, prenos podataka i testovi
+firestore.rules
+storage.rules
+docs/
 ```
 
 ## 🚀 Setup
@@ -89,7 +77,8 @@ app/
 ### 1. Kloniraj projekat
 
 ```bash
-cd /Users/sstjepa/AndroidStudioProjects/CitySlagalica
+git clone https://github.com/sstjepa/City-Slagalica.git
+cd City-Slagalica
 ```
 
 ### 2. Konfiguriši Firebase
@@ -97,6 +86,7 @@ cd /Users/sstjepa/AndroidStudioProjects/CitySlagalica
 1. Idi na [Firebase Console](https://console.firebase.google.com/)
 2. Firebase Authentication je već konfigurisan u `google-services.json`
 3. Omogući Email/Password authentication u Firebase Console
+4. Pusti pravila i funkcije: [docs/BACKEND.md](docs/BACKEND.md)
 
 ### 3. Dodaj Google Maps API Key
 
@@ -116,7 +106,14 @@ U Android Studio:
 
 Ili iz terminala:
 ```bash
-./gradlew clean assembleDebug
+./gradlew assembleDebug
+```
+
+### 5. Testovi
+
+```bash
+./gradlew testDebugUnitTest      # aplikacija
+cd functions && npm test         # pravila, funkcije i prenos podataka
 ```
 
 ## 📊 Bodovni Sistem
@@ -148,8 +145,7 @@ Ili iz terminala:
    - Osvaja 5 poena odmah
 
 5. **Rang Lista**
-   - Prikaz svih korisnika
-   - Sortiranje po broju poena
+   - Prvih 20 korisnika po broju poena
    - Top 3 korisnika dobijaju medalje
 
 ## 🔧 Tehnologije
@@ -158,44 +154,20 @@ Ili iz terminala:
 - **Jetpack Compose** - UI framework
 - **Material 3** - Design system
 - **Firebase Auth** - Autentikacija
+- **Firestore, Storage, Cloud Functions** - Podaci, fotografije i bodovanje
 - **Google Maps Compose** - Mapa
-- **Room** - Lokalna baza podataka
 - **DataStore** - Preferences storage
 - **Coroutines & Flow** - Async programming
 - **Navigation Compose** - Bottom navigation
 - **Coil** - Image loading
 - **Play Services Location** - GPS
 
-## 📝 Napomene
+## 📝 Moguća Poboljšanja
 
-### Trenutno Radi
-
-✅ Kompletna autentikacija (login, register, password reset)
-✅ Bottom navigation sa 4 ekrana
-✅ Google Maps sa POI markerima
-✅ Dodavanje novih lokacija sa fotografijom
-✅ Kviz sistem sa provera udaljenosti
-✅ Rang lista sa real-time ažuriranjem
-✅ Korisnički profil sa statistikom
-✅ Room database za lokalne podatke
-✅ GPS tracking
-
-### Moguća Poboljšanja
-
-- 🔄 Firebase Firestore sync (trenutno samo lokalno u Room)
-- 🔄 Firebase Storage za upload fotografija
-- 🔄 Push notifikacije kada korisnik prođe pored POI-a
-- 🔄 Filtriranje POI-eva po kategoriji
-- 🔄 Pretraga lokacija
+- 🔄 Obaveštenja o obližnjim mestima i kada je aplikacija zatvorena
 - 🔄 Komentari i ocene za POI-eve
 - 🔄 Deljenje lokacija sa prijateljima
 
 ## 📞 Kontakt
 
 Projekat za kurs RMAS 2024/25
-
----
-
-**Verzija:** 1.0.0  
-**Datum:** Januar 2025
-

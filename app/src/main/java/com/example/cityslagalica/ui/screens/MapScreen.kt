@@ -82,31 +82,6 @@ fun MapScreen(
         }
     }
 
-    // Debug logging
-    LaunchedEffect(allPois.size) {
-        android.util.Log.d("MapScreen", "POI count: ${allPois.size}")
-        allPois.forEach { poi ->
-            android.util.Log.d("MapScreen", "POI: ${poi.title} at ${poi.lat}, ${poi.lng}")
-        }
-    }
-
-    LaunchedEffect(myLocation, allPois) {
-        myLocation?.let { loc ->
-            val userPos = GeoPoint(loc.latitude, loc.longitude)
-            allPois.forEach { poi ->
-                val distance = distanceMeters(userPos, GeoPoint(poi.lat, poi.lng))
-                android.util.Log.d("MapScreen", "Distance to ${poi.title}: ${distance.toInt()}m")
-
-                if (distance <= 100) {
-                    android.util.Log.d(
-                        "MapScreen",
-                        "POI ${poi.title} is nearby! Should trigger notification."
-                    )
-                }
-            }
-        }
-    }
-
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = { showPermissionDialog = false },
@@ -248,7 +223,7 @@ fun MapScreen(
 
                             key(userLoc.userId) {
                                 Marker(
-                                    state = MarkerState(
+                                    state = rememberUpdatedMarkerState(
                                         position = LatLng(
                                             userLoc.latitude,
                                             userLoc.longitude

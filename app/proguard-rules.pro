@@ -20,25 +20,13 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# Keep Google Maps classes
--keep class com.google.android.gms.maps.** { *; }
--keep interface com.google.android.gms.maps.** { *; }
--dontwarn com.google.android.gms.**
+# Compose, Firebase, Maps and WorkManager ship their own rules.
+# Firestore reads and writes these classes by field name.
+-keep class com.example.cityslagalica.data.** { *; }
 
-# Keep Firebase classes
--keep class com.google.firebase.** { *; }
--dontwarn com.google.firebase.**
-
-# Keep Kotlin metadata
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
-
-# Keep Compose classes
--keep class androidx.compose.** { *; }
--dontwarn androidx.compose.**
-
-# Keep your app's classes from being obfuscated too aggressively
--keep class com.example.cityslagalica.** { *; }
+# Readable crash reports
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
 # Additional security - remove logging in release
 -assumenosideeffects class android.util.Log {

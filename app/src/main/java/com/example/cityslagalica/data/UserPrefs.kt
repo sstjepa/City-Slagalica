@@ -16,9 +16,6 @@ class UserPrefs(private val context: Context) {
     private val KEY_LAST_LATITUDE = doublePreferencesKey("last_latitude")
     private val KEY_LAST_LONGITUDE = doublePreferencesKey("last_longitude")
 
-    val lastLatitude: Flow<Double?> = context.dataStore.data.map { it[KEY_LAST_LATITUDE] }
-    val lastLongitude: Flow<Double?> = context.dataStore.data.map { it[KEY_LAST_LONGITUDE] }
-
     /** Isključeno dok korisnik sam ne pristane. */
     val shareLocation: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHARE_LOCATION] ?: false }
 

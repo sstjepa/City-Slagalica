@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.example.cityslagalica.BuildConfig
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.viewmodel.AppViewModel
@@ -265,7 +266,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             Spacer(Modifier.height(16.dp))
 
             Text(
-                "Verzija 1.2.0",
+                "Verzija ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
             )

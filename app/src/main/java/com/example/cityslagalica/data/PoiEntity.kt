@@ -1,7 +1,6 @@
 package com.example.cityslagalica.data
 
 data class PoiEntity(
-    val id: Long = 0L,
     val firestoreId: String = "",
     val title: String = "",
     val description: String = "",
