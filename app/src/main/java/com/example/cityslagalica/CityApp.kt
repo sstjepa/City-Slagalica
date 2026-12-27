@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica
 
 import android.app.Application

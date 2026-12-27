@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.example.cityslagalica.ui.components

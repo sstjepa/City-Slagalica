@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.data
 
 import android.content.Context
@@ -76,7 +78,6 @@ class Repository private constructor(private val context: Context) {
     suspend fun saveLastLocation(latitude: Double, longitude: Double) {
         try {
             userPrefs.saveLastLocation(latitude, longitude)
-            Log.d(TAG, "Last location saved: $latitude, $longitude")
         } catch (e: Exception) {
             Log.e(TAG, "Error saving last location", e)
         }

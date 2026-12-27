@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.data
 
 import android.util.Log
@@ -58,12 +60,10 @@ class FirestoreRepository {
                     }
                 } ?: emptyList()
 
-                Log.d(TAG, "POIs loaded: ${pois.size} items from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
                 trySend(pois)
             }
         awaitClose {
             listener.remove()
-            Log.d(TAG, "POI listener removed")
         }
     }
 
@@ -92,43 +92,29 @@ class FirestoreRepository {
 
     // Optimizovano leaderboard observing
     fun observeLeaderboard(): Flow<List<UserScoreEntity>> = callbackFlow {
-        Log.d(TAG, "📊 Setting up leaderboard listener...")
         val listener = usersCollection
             .orderBy("points", Query.Direction.DESCENDING)
             .limit(20) // Top 20 korisnika
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.e(TAG, "❌ Error observing leaderboard", error)
-                    Log.e(TAG, "Error message: ${error.message}")
-                    Log.e(TAG, "Error cause: ${error.cause}")
+                    Log.e(TAG, "Error observing leaderboard", error)
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
 
-                Log.d(TAG, "📊 Leaderboard snapshot received. Document count: ${snapshot?.documents?.size ?: 0}")
-
                 val users = snapshot?.documents?.mapNotNull { doc ->
                     try {
-                        Log.d(TAG, "Processing user document: ${doc.id}")
-                        val user = doc.toObject(UserScoreEntity::class.java)
-                        Log.d(TAG, "Parsed user: ${user?.username}, points: ${user?.points}")
-                        user
+                        doc.toObject(UserScoreEntity::class.java)
                     } catch (e: Exception) {
                         Log.e(TAG, "Error parsing user document ${doc.id}", e)
-                        Log.e(TAG, "Document data: ${doc.data}")
                         null
                     }
                 } ?: emptyList()
 
-                Log.d(TAG, "✅ Leaderboard loaded: ${users.size} users from ${if (snapshot?.metadata?.isFromCache == true) "CACHE" else "SERVER"}")
-                users.forEach { user ->
-                    Log.d(TAG, "   - ${user.username}: ${user.points} points")
-                }
                 trySend(users)
             }
         awaitClose {
             listener.remove()
-            Log.d(TAG, "Leaderboard listener removed")
         }
     }
 
@@ -232,7 +218,6 @@ class FirestoreRepository {
             }
         awaitClose {
             listener.remove()
-            Log.d(TAG, "User locations listener removed")
         }
     }
 }

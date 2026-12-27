@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.data
 
 import androidx.compose.runtime.Immutable

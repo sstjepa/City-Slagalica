@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.location
 
 import android.annotation.SuppressLint
@@ -24,7 +26,6 @@ class LocationTracker(context: Context) {
         try {
             val lastLocation = client.lastLocation.await()
             if (lastLocation != null) {
-                Log.d(TAG, "Quick start: Using last known location: ${lastLocation.latitude}, ${lastLocation.longitude}")
                 trySend(lastLocation)
             }
         } catch (e: Exception) {
@@ -42,24 +43,14 @@ class LocationTracker(context: Context) {
         val cb = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let { location ->
-                    Log.d(TAG, "Location update: ${location.latitude}, ${location.longitude} (accuracy: ${location.accuracy}m)")
                     trySend(location)
-                }
-            }
-
-            override fun onLocationAvailability(availability: LocationAvailability) {
-                super.onLocationAvailability(availability)
-                if (!availability.isLocationAvailable) {
-                    Log.w(TAG, "Location is not available")
                 }
             }
         }
 
-        Log.d(TAG, "Starting location updates with GPS accuracy")
         client.requestLocationUpdates(request, cb, Looper.getMainLooper())
 
         awaitClose {
-            Log.d(TAG, "Stopping location updates")
             client.removeLocationUpdates(cb)
         }
     }

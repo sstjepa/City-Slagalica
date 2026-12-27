@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.util
 
 import com.example.cityslagalica.data.PoiEntity

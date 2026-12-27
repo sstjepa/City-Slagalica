@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.worker
 
 import android.annotation.SuppressLint
@@ -34,11 +36,9 @@ class LocationTrackingWorker(
     @SuppressLint("MissingPermission")
     override suspend fun doWork(): Result {
         return try {
-            Log.d(TAG, "Worker started - checking location and POI proximity")
 
             val currentUser = auth.currentUser
             if (currentUser == null) {
-                Log.d(TAG, "User not authenticated, skipping")
                 return Result.success()
             }
 
@@ -57,11 +57,9 @@ class LocationTrackingWorker(
             }
 
             if (location == null) {
-                Log.d(TAG, "Location not available within timeout")
                 return Result.success() // Ne fail-uj, samo preskoči
             }
 
-            Log.d(TAG, "Current location: ${location.latitude}, ${location.longitude}")
 
             // Paralelno izvršavanje umesto sekvencijalnog
             try {
@@ -76,7 +74,6 @@ class LocationTrackingWorker(
                 Log.e(TAG, "Failed to check POI proximity", e)
             }
 
-            Log.d(TAG, "Worker completed successfully")
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Worker failed with exception", e)
@@ -110,7 +107,6 @@ class LocationTrackingWorker(
                 .set(locationData)
                 .await()
 
-            Log.d(TAG, "Location sent to Firebase for user: $userId")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send location to Firebase", e)
             throw e // Propagiraj error za retry logiku

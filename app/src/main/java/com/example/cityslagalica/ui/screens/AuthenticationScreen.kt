@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
@@ -39,11 +41,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.R
 import com.example.cityslagalica.data.PrivateProfile
@@ -53,13 +58,16 @@ import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.GoogleButton
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.LegalSheet
 import com.example.cityslagalica.ui.components.MessageSlot
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.RowDivider
 import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.TextLink
+import com.example.cityslagalica.ui.components.linkStyle
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.ui.theme.pressHighlight
+import com.example.cityslagalica.util.LegalDocument
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.util.missingPasswordRules
 import com.example.cityslagalica.viewmodel.AppViewModel
@@ -240,6 +248,7 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                     },
                     isPending = pending == Pending.Form
                 )
+                if (showProfileFields) Consent(Modifier.padding(top = 16.dp))
             }
 
             // Kad ne stanu u jedan red, druga veza prelazi ispod prve
@@ -266,6 +275,25 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
             }
         }
     }
+}
+
+@Composable
+private fun Consent(modifier: Modifier) {
+    var openDocument by rememberSaveable { mutableStateOf<LegalDocument?>(null) }
+    val style = linkStyle(MaterialTheme.colorScheme.primary)
+    Text(
+        buildAnnotatedString {
+            append("Kad napravite nalog, prihvatate ")
+            withLink(LinkAnnotation.Clickable("terms", style) { openDocument = LegalDocument.TERMS }) { append("uslove korišćenja") }
+            append(" i potvrđujete da imate bar 15\u00A0godina. Kako čuvamo podatke piše u ")
+            withLink(LinkAnnotation.Clickable("privacy", style) { openDocument = LegalDocument.PRIVACY }) { append("politici privatnosti") }
+            append(".")
+        },
+        modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    openDocument?.let { LegalSheet(it, onDismiss = { openDocument = null }) }
 }
 
 @Composable

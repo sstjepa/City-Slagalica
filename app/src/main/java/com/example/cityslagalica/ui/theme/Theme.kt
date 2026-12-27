@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 @file:OptIn(ExperimentalTextApi::class)
 
 package com.example.cityslagalica.ui.theme

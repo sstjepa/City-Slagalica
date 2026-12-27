@@ -45,6 +45,7 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
    - Slagalica od fotografija rešenih mesta
    - Statistika korisnika (poeni, dodate lokacije, tačni odgovori)
    - Prekidač za deljenje lokacije sa drugim igračima
+   - Brisanje naloga i svih ličnih podataka
 
 8. **Obaveštenja**
    - Kada je nerešen kviz na manje od 100m, dok je aplikacija otvorena
@@ -165,6 +166,18 @@ cd functions && npm test         # pravila, funkcije i prenos podataka
 - 🔄 Obaveštenja o obližnjim mestima i kada je aplikacija zatvorena
 - 🔄 Komentari i ocene za POI-eve
 - 🔄 Deljenje lokacija sa prijateljima
+
+## 📄 Politike i autorska prava
+
+© 2026 sstjepa. Sva prava zadržana, vidi [LICENSE](LICENSE).
+
+- [Politika privatnosti](app/src/main/assets/legal/politika-privatnosti.md)
+- [Uslovi korišćenja](app/src/main/assets/legal/uslovi-koriscenja.md)
+- [Pravila zajednice](app/src/main/assets/legal/pravila-zajednice.md)
+- [Brisanje naloga i podataka](app/src/main/assets/legal/brisanje-naloga.md)
+- [Licence drugih autora](app/src/main/assets/legal/licence.md)
+
+Iste tekstove prikazuje i aplikacija, u profilu. Kad se menjaju podaci koje aplikacija čuva, menja se i politika privatnosti.
 
 ## 📞 Kontakt
 

@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.ui.theme
 
 import androidx.compose.foundation.IndicationNodeFactory

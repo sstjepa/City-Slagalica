@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.util
 
 // Usernames are Firestore document IDs, so "/" and names like "__x__" must be rejected. Same format as functions/rules.js

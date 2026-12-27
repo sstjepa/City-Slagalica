@@ -64,7 +64,13 @@ android {
     }
 
     packaging {
-        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        // Opisi, verzije i licence biblioteka ne trebaju telefonu. Licence su u assets/legal
+        resources {
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}", "/META-INF/**/LICENSE.txt", "/META-INF/*.version", "/META-INF/*.kotlin_module",
+                "**/*.proto", "/*.properties", "/kotlin-tooling-metadata.json", "/DebugProbesKt.bin"
+            )
+        }
     }
 }
 
@@ -99,7 +105,6 @@ dependencies {
 
     // Firebase
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.analytics)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.functions)

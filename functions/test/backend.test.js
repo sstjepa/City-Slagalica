@@ -1,3 +1,4 @@
+// © 2026 sstjepa. Sva prava zadržana.
 // Runs against the local Firebase emulators: npm test
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");

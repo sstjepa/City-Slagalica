@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.ui.screens
 
 import androidx.activity.compose.BackHandler

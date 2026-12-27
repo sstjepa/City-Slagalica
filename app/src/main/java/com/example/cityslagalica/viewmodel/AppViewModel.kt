@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.viewmodel
 
 import android.content.Context
@@ -260,11 +262,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
             firestore.collection("user_locations")
                 .document(uid)
                 .set(locationData)
-                .addOnSuccessListener {
-                    Log.d(TAG, "✅ Location sent to Firestore: $uid at ${location.latitude}, ${location.longitude}")
-                }
                 .addOnFailureListener { e ->
-                    Log.e(TAG, "❌ Failed to send location to Firestore", e)
+                    Log.e(TAG, "Failed to send location to Firestore", e)
                 }
         } catch (e: Exception) {
             Log.e(TAG, "Error in sendLocationToFirestore", e)
@@ -626,11 +625,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
             _newPhoto.value = null
             _messages.send("Fotografija nije poslata, dodajte je ponovo u profilu")
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        Log.d(TAG, "ViewModel cleared")
     }
 }
 

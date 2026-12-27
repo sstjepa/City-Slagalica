@@ -1,3 +1,5 @@
+// © 2026 sstjepa. Sva prava zadržana.
+
 package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -21,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -34,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.BuildConfig
+import com.example.cityslagalica.R
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.ui.components.AccentSwitch
 import com.example.cityslagalica.ui.components.Avatar
@@ -51,6 +57,7 @@ import com.example.cityslagalica.ui.components.DeleteButton
 import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.Group
+import com.example.cityslagalica.ui.components.LegalSheet
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.PuzzleBoard
 import com.example.cityslagalica.ui.components.RowDivider
@@ -62,6 +69,7 @@ import com.example.cityslagalica.ui.components.SkeletonRows
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.ui.theme.tabular
+import com.example.cityslagalica.util.LegalDocument
 import com.example.cityslagalica.viewmodel.AppViewModel
 import com.example.cityslagalica.viewmodel.Session
 
@@ -77,6 +85,7 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val isDeleting by viewModel.isDeletingAccount.collectAsState()
     var showSignOut by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var openDocument by rememberSaveable { mutableStateOf<LegalDocument?>(null) }
     var showEdit by rememberSaveable { mutableStateOf(false) }
 
     ScreenSurface {
@@ -158,12 +167,6 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
 
                 Group {
                     Info("Kako se dobijaju poeni", "Novo mesto donosi 5\u00A0poena, a tačan odgovor 10. Rang lista se menja odmah.")
-                    RowDivider()
-                    Info(
-                        "Pravila",
-                        "Pitanje mora da ima tačan odgovor koji se vidi ili sazna na licu mesta. " +
-                            "Dodajte mesta vredna posete i poštujte druge igrače."
-                    )
                 }
 
                 Group {
@@ -179,10 +182,17 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                     }
                 }
 
+                Group {
+                    LegalDocument.entries.forEachIndexed { index, document ->
+                        if (index > 0) RowDivider()
+                        DocumentRow(document.title, onClick = { openDocument = document })
+                    }
+                }
+
                 DeleteButton("Obriši nalog", onClick = { showDelete = true }, Modifier.fillMaxWidth())
 
                 Text(
-                    "Verzija ${BuildConfig.VERSION_NAME}",
+                    "Verzija ${BuildConfig.VERSION_NAME}\n© 2026 sstjepa. Sva prava zadržana.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -193,6 +203,8 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     details?.takeIf { showEdit && user != null }?.let {
         EditProfileSheet(viewModel, newPhoto?.toString() ?: user!!.photoUrl, user!!.username, it, onDismiss = { showEdit = false })
     }
+
+    openDocument?.let { LegalSheet(it, onDismiss = { openDocument = null }) }
 
     if (showSignOut) {
         AlertDialog(
@@ -255,6 +267,18 @@ private fun Stat(label: String, value: Int) {
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text("$value", style = MaterialTheme.typography.titleMedium.tabular(), textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun DocumentRow(title: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(start = 16.dp, end = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
     }
 }
 
