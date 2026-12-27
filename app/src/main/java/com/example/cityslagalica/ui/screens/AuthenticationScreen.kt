@@ -24,6 +24,7 @@ import coil.compose.rememberAsyncImagePainter
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.util.isValidUsername
+import com.example.cityslagalica.util.missingPasswordRules
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @Composable
@@ -42,6 +43,9 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showPhotoOptions by remember { mutableStateOf(false) }
+
+    // Samo pri registraciji: stari nalozi mogu da imaju slabiju lozinku i moraju i dalje da se prijave
+    val missingPassword = if (isLogin || needsProfile) emptyList() else missingPasswordRules(password)
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -216,6 +220,9 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                             contentDescription = if (passwordVisible) "Sakrij" else "Prikaži"
                         )
                     }
+                },
+                supportingText = if (missingPassword.isEmpty()) null else {
+                    { Text("Još treba: ${missingPassword.joinToString()}") }
                 }
             )
         }
@@ -256,6 +263,10 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                         }
                         phoneNumber.isBlank() -> {
                             errorMessage = "Unesite broj telefona"
+                            isLoading = false
+                        }
+                        missingPassword.isNotEmpty() -> {
+                            errorMessage = "Lozinka ne ispunjava sve uslove"
                             isLoading = false
                         }
                         else -> {
