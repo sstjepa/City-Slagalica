@@ -32,11 +32,10 @@ class LocationTracker(context: Context) {
         }
 
         val request = LocationRequest.Builder(
-            Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+            Priority.PRIORITY_HIGH_ACCURACY, // GPS: štedljivi režim greši i 100 m, a kviz se otključava na 50 m
             5_000L // Update na svakih 5 sekundi
         )
             .setMinUpdateIntervalMillis(3_000L)
-            .setMaxUpdateDelayMillis(10_000L)
             .setWaitForAccurateLocation(false)
             .build()
 
@@ -56,7 +55,7 @@ class LocationTracker(context: Context) {
             }
         }
 
-        Log.d(TAG, "Starting location updates with balanced power mode")
+        Log.d(TAG, "Starting location updates with GPS accuracy")
         client.requestLocationUpdates(request, cb, Looper.getMainLooper())
 
         awaitClose {

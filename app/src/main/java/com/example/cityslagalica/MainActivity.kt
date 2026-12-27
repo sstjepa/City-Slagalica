@@ -64,6 +64,11 @@ class MainActivity : ComponentActivity() {
         viewModel.onNotificationPermissionResult(NotificationHelper.hasNotificationPermission(this))
     }
 
+    override fun onStop() {
+        super.onStop()
+        viewModel.stopLocationUpdates()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

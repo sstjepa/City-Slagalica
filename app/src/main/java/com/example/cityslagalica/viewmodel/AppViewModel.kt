@@ -357,6 +357,11 @@ class AppViewModel(private val context: Context) : ViewModel() {
         if (granted) startLocationUpdates()
     }
 
+    /** GPS troši bateriju, pa radi samo dok je aplikacija na ekranu. */
+    fun stopLocationUpdates() {
+        locationJob?.cancel()
+    }
+
     private fun startLocationUpdates() {
         if (locationJob?.isActive == true) return
         try {
@@ -376,6 +381,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
                                 }
                             }
                         }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Error in location updates", e)
                 }
