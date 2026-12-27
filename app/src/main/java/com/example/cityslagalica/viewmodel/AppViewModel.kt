@@ -2,12 +2,14 @@ package com.example.cityslagalica.viewmodel
 
 import android.content.Context
 import android.location.Location
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.work.*
 import com.example.cityslagalica.data.PoiEntity
+import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.data.QuizResult
 import com.example.cityslagalica.data.Repository
 import com.example.cityslagalica.data.UserScoreEntity
@@ -16,7 +18,7 @@ import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.withinRadius
 import com.example.cityslagalica.worker.LocationTrackingWorker
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.UserProfileChangeRequest
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,11 +30,14 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
-data class UserStats(
-    val points: Int = 0,
-    val poisAdded: Int = 0,
-    val quizzesCompleted: Int = 0
-)
+sealed interface Session {
+    /** Korisnik je prijavljen od ranije, a profil još nije učitan. */
+    data object Loading : Session
+    data object SignedOut : Session
+    /** Nalog postoji, ali registracija nije završena. */
+    data object NeedsProfile : Session
+    data class Ready(val user: UserScoreEntity) : Session
+}
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class AppViewModel(private val context: Context) : ViewModel() {
@@ -45,13 +50,26 @@ class AppViewModel(private val context: Context) : ViewModel() {
         private const val LOCATION_WORK_NAME = "location_tracking_work"
     }
 
-    // Authentication state
-    private val _isAuthenticated = MutableStateFlow(auth.currentUser != null)
-    val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
-
     // Current user ID
-    private val _currentUid = MutableStateFlow<String?>(FirebaseAuth.getInstance().currentUser?.uid)
+    private val _currentUid = MutableStateFlow(auth.currentUser?.uid)
     val currentUid: StateFlow<String?> = _currentUid.asStateFlow()
+
+    // Posle prijave ostaje SignedOut dok se ne sazna da li profil postoji, da ekran za prijavu ne bi treperio
+    val session: StateFlow<Session> = currentUid
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(Session.SignedOut)
+            else repo.observeUser(uid).map { user -> user?.let(Session::Ready) ?: Session.NeedsProfile }
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            if (auth.currentUser == null) Session.SignedOut else Session.Loading
+        )
+
+    // Ime, prezime i telefon prijavljenog korisnika
+    val privateProfile: StateFlow<PrivateProfile?> = currentUid
+        .flatMapLatest { uid -> if (uid == null) flowOf(null) else repo.observePrivateProfile(uid) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     // Location permission
     private val _hasLocationPermission = MutableStateFlow(false)
@@ -106,28 +124,12 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private var locationJob: Job? = null
     private var proximityJob: Job? = null
 
-    // Nalog postoji pre profila; dok registracija traje ostajemo na ekranu za registraciju
-    private var isRegistering = false
-
     // Dijalog za notifikacije prikazujemo samo jednom po pokretanju
     var notificationPromptShown = false
 
     // Firestore gasi listener kad se korisnik odjavi, pa ga pri svakoj prijavi pokrećemo ponovo
     private fun <T> whileSignedIn(source: () -> Flow<List<T>>): Flow<List<T>> =
         currentUid.flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else source() }
-
-    // Username from DataStore
-    val username: StateFlow<String?> = repo.observeUsername()
-        .catch { e ->
-            Log.e(TAG, "Error observing username", e)
-            emit(null)
-        }
-        .flowOn(Dispatchers.IO)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Lazily,
-            initialValue = null
-        )
 
     // All POIs from Firestore
     val allPois: StateFlow<List<PoiEntity>> = whileSignedIn { repo.observePois() }
@@ -286,76 +288,13 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val userStats: StateFlow<UserStats?> = username.flatMapLatest { user ->
-        if (user != null) {
-            // Prati leaderboard, ali traži samo trenutnog korisnika
-            repo.observeLeaderboard().map { scores ->
-                try {
-                    val userScore = scores.find { it.username == user }
-                    if (userScore != null) {
-                        Log.d(TAG, "📊 User stats updated: ${userScore.username} - ${userScore.points} points, ${userScore.poisAdded} POIs, ${userScore.quizzesCompleted} quizzes")
-                        UserStats(
-                            points = userScore.points,
-                            poisAdded = userScore.poisAdded,
-                            quizzesCompleted = userScore.quizzesCompleted
-                        )
-                    } else {
-                        // Ako korisnik nije u top 20, učitaj direktno iz Firestore-a
-                        Log.d(TAG, "📊 User not in top 20, fetching directly...")
-                        viewModelScope.launch {
-                            repo.getUserData(user)?.let { userData ->
-                                Log.d(TAG, "📊 User data fetched: ${userData.poisAdded} POIs, ${userData.quizzesCompleted} quizzes")
-                            }
-                        }
-                        UserStats()
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error loading user stats", e)
-                    UserStats()
-                }
-            }
-        } else {
-            flowOf(null)
-        }
-    }
-        .catch { e ->
-            Log.e(TAG, "Error in userStats flow", e)
-            emit(null)
-        }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
-
     init {
-        // Listen for auth state changes
-        try {
-            auth.addAuthStateListener { firebaseAuth ->
-                _isAuthenticated.value = firebaseAuth.currentUser != null && !isRegistering
-                _currentUid.value = firebaseAuth.currentUser?.uid
-                if (firebaseAuth.currentUser != null) {
-                    // Sync username if needed
-                    viewModelScope.launch {
-                        try {
-                            if (repo.currentUsername() == null) {
-                                firebaseAuth.currentUser?.displayName?.let { name ->
-                                    repo.setUsername(name)
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error syncing username", e)
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error setting up auth listener", e)
-        }
+        auth.addAuthStateListener { _currentUid.value = it.currentUser?.uid }
 
         // Automatski šalji lokaciju u Firestore svaki put kada se promeni
         viewModelScope.launch {
-            myLocation
+            combine(myLocation.filterNotNull(), session) { location, _ -> location }
                 .debounce(3000) // Čekaj 3 sekunde između slanja da ne spamujemo
-                .filterNotNull()
                 .collect { location ->
                     try {
                         val currentUser = auth.currentUser
@@ -373,7 +312,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         try {
             val user = auth.currentUser ?: return
             val uid = user.uid
-            val usernameForDisplay = user.displayName ?: uid
+            val usernameForDisplay = (session.value as? Session.Ready)?.user?.username ?: return
             val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
 
             val locationData = hashMapOf(
@@ -401,35 +340,17 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
     // Authentication methods
     fun signIn(email: String, password: String, onResult: (Boolean, String?) -> Unit) {
-        try {
-            auth.signInWithEmailAndPassword(email, password)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        viewModelScope.launch {
-                            try {
-                                val user = auth.currentUser
-                                val uname = when {
-                                    !user?.displayName.isNullOrBlank() -> user!!.displayName!!
-                                    !email.isNullOrBlank() -> email.substringBefore('@')
-                                    else -> user?.uid ?: "unknown"
-                                }
-                                // Persist username locally for UI
-                                repo.setUsername(uname)
-                                // Ensure leaderboard doc exists
-                                repo.createUserIfMissing(uname)
-                                onResult(true, null)
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error after sign in", e)
-                                onResult(true, null) // login ok i ako perzistencija padne
-                            }
-                        }
-                    } else {
-                        onResult(false, task.exception?.message ?: "Greška pri prijavljivanju")
-                    }
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error signing in", e)
-            onResult(false, e.message ?: "Greška pri prijavljivanju")
+        viewModelScope.launch {
+            try {
+                auth.signInWithEmailAndPassword(email, password).await()
+                awaitSession { it is Session.Ready || it is Session.NeedsProfile }
+                onResult(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error signing in", e)
+                onResult(false, e.message ?: "Greška pri prijavljivanju")
+            }
         }
     }
 
@@ -437,42 +358,66 @@ class AppViewModel(private val context: Context) : ViewModel() {
         email: String,
         password: String,
         username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: android.net.Uri?,
+        details: PrivateProfile,
+        photoUri: Uri?,
         onResult: (Boolean, String?) -> Unit
     ) {
         viewModelScope.launch {
-            isRegistering = true
-            var accountCreated = false
             try {
-                val user = auth.createUserWithEmailAndPassword(email, password).await().user!!
-                accountCreated = true
-
-                user.updateProfile(
-                    UserProfileChangeRequest.Builder().setDisplayName(username).build()
-                ).await()
-                if (!repo.createUser(username, firstName, lastName, phoneNumber, photoUri)) {
-                    user.delete().await()
-                    onResult(false, "Korisničko ime je zauzeto")
-                    return@launch
-                }
-                repo.setUsername(username)
-                _isAuthenticated.value = true
-                onResult(true, null)
+                auth.createUserWithEmailAndPassword(email, password).await()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error signing up", e)
-                // Bez profila nalog je neupotrebljiv, pa ga brišemo da bi korisnik mogao da pokuša ponovo
-                if (accountCreated) runCatching { auth.currentUser?.delete()?.await() }
                 onResult(false, e.message ?: "Greška pri registraciji")
-            } finally {
-                isRegistering = false
+                return@launch
+            }
+            createProfile(username, details, photoUri, onResult)
+        }
+    }
+
+    /** Ako ne uspe (npr. ime je zauzeto), nalog ostaje i korisnik pokušava ponovo na ekranu za dovršavanje profila. */
+    fun createProfile(
+        username: String,
+        details: PrivateProfile,
+        photoUri: Uri?,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                repo.createProfile(username, details)
+                awaitSession { it is Session.Ready }
+                onResult(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error creating profile", e)
+                onResult(false, errorText(e, "Profil nije sačuvan. Proverite internet i pokušajte ponovo."))
+                return@launch
+            }
+            // Slika nije obavezna: ako slanje ne uspe, korisnik je dodaje kasnije kroz izmenu profila
+            val uid = auth.currentUser?.uid
+            if (photoUri != null && uid != null) {
+                runCatching { repo.updateProfile(uid, details = null, photoUri) }
+                    .onFailure { Log.e(TAG, "Error uploading user photo", it) }
             }
         }
     }
+
+    private suspend fun awaitSession(condition: (Session) -> Boolean) {
+        withTimeoutOrNull(15_000) { session.first(condition) }
+            ?: throw IllegalStateException("Profil se ne učitava. Proverite internet i pokušajte ponovo.")
+    }
+
+    // Funkcije na serveru vraćaju poruku za korisnika samo uz ove greške
+    private fun errorText(e: Exception, fallback: String): String = when {
+        e is IllegalStateException -> e.message
+        e is FirebaseFunctionsException && e.code in listOf(
+            FirebaseFunctionsException.Code.ALREADY_EXISTS,
+            FirebaseFunctionsException.Code.INVALID_ARGUMENT
+        ) -> e.message
+        else -> null
+    } ?: fallback
 
     fun signOut() {
         viewModelScope.launch {
@@ -489,7 +434,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
             auth.signOut()
             workManager.cancelUniqueWork(LOCATION_WORK_NAME)
 
-            repo.clearUsername()
             repo.clearLastSavedLocation()
             notifiedPois.clear()
         }
@@ -661,94 +605,57 @@ class AppViewModel(private val context: Context) : ViewModel() {
         description: String,
         lat: Double,
         lng: Double,
-        author: String,
         category: String,
         question: String,
         answer: String,
-        imageUri: android.net.Uri? = null,
+        imageUri: Uri? = null,
         onResult: (Boolean, String?) -> Unit = { _, _ -> }
     ) {
         viewModelScope.launch {
             try {
-                // Ako postoji slika, prvo je upload-uj
-                var imageUrl = ""
-                if (imageUri != null) {
-                    Log.d(TAG, "Uploading POI image: $imageUri")
-                    val poiImageId = System.currentTimeMillis().toString()
-                    val uploadedUrl = repo.uploadPoiImage(imageUri, poiImageId)
-                    if (uploadedUrl == null) {
-                        onResult(false, "Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
-                        return@launch
-                    }
-                    imageUrl = uploadedUrl
-                    Log.d(TAG, "Image uploaded, URL: $imageUrl")
+                val uid = auth.currentUser?.uid ?: return@launch
+                val imageUrl = try {
+                    imageUri?.let { repo.uploadPoiImage(uid, it) }.orEmpty()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error uploading POI image", e)
+                    onResult(false, "Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
+                    return@launch
                 }
 
-                // Kreiraj POI sa URL-om slike (ako postoji)
                 val poi = PoiEntity(
                     title = title.trim(),
                     description = description.trim(),
                     lat = lat,
                     lng = lng,
-                    author = author.trim(),
                     category = category.trim().ifBlank { "opšte" },
                     quizQuestion = question.trim(),
-                    quizAnswer = answer.trim(),
                     imageUrl = imageUrl
                 )
-
-                // Dodaj POI u Firestore
-                repo.addPoi(poi)
-                Log.d(TAG, "POI added successfully with image URL: $imageUrl")
+                repo.addPoi(poi, quizAnswer = answer.trim())
 
                 onResult(true, null)
             } catch (e: Exception) {
                 Log.e(TAG, "Error adding POI", e)
-                onResult(false, "Lokacija nije dodata. Proverite internet i pokušajte ponovo.")
+                onResult(false, errorText(e, "Lokacija nije dodata. Proverite internet i pokušajte ponovo."))
             }
         }
     }
 
-    fun answerQuiz(firestoreId: String, username: String, answer: String, onResult: (QuizResult) -> Unit) {
+    fun answerQuiz(firestoreId: String, answer: String, onResult: (QuizResult) -> Unit) {
         viewModelScope.launch {
-            onResult(repo.answerQuiz(firestoreId, username, answer))
+            onResult(repo.answerQuiz(firestoreId, answer))
         }
     }
 
-    fun getUserData(username: String, onResult: (UserScoreEntity?) -> Unit) {
+    fun updateProfile(details: PrivateProfile, photoUri: Uri?, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             try {
-                val userData = repo.getUserData(username)
-                onResult(userData)
-            } catch (e: Exception) {
-                Log.e(TAG, "Error getting user data", e)
-                onResult(null)
-            }
-        }
-    }
-
-    fun updateUserProfile(
-        username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: android.net.Uri?,
-        onResult: (Boolean, String?) -> Unit
-    ) {
-        viewModelScope.launch {
-            try {
-                Log.d(TAG, "Updating profile for: $username")
-                val success = repo.updateUserProfile(username, firstName, lastName, phoneNumber, photoUri)
-                if (success) {
-                    Log.d(TAG, "Profile updated successfully")
-                    onResult(true, null)
-                } else {
-                    Log.e(TAG, "Failed to update profile")
-                    onResult(false, "Greška pri ažuriranju profila")
-                }
+                val uid = auth.currentUser?.uid ?: return@launch
+                repo.updateProfile(uid, details, photoUri)
+                onResult(true, null)
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating profile", e)
-                onResult(false, e.message ?: "Greška pri ažuriranju profila")
+                onResult(false, "Greška pri ažuriranju profila")
             }
         }
     }

@@ -5,7 +5,7 @@ Pravilo: sve što se ugradi u APK može da se izvuče iz njega. U aplikaciju zat
 | Šta | Gde se čuva | Šta ga štiti |
 |---|---|---|
 | `MAPS_API_KEY` | `secrets.properties` lokalno, promenljiva okruženja na CI | Ograničenje na paket, SHA-1 i Maps SDK for Android |
-| Firebase API ključ | `app/google-services.json`, u gitu | Firestore i Storage pravila. Ključ samo označava projekat. |
+| Firebase API ključ | `app/google-services.json`, u gitu | Firestore i Storage pravila (`docs/BACKEND.md`). Ključ samo označava projekat. |
 | Lozinke za potpisivanje, `*.jks` | Van repoa, u password manageru | Nikad u git |
 | Serverski tokeni, service account | Firebase Secret Manager (`firebase functions:secrets:set IME`) | Nikad u aplikaciju ni u git |
 

@@ -1,17 +1,18 @@
 package com.example.cityslagalica.data
 
-import android.net.Uri
 import android.util.Log
-import com.example.cityslagalica.util.isCorrectAnswer
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.Transaction
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 
 class FirestoreRepository {
@@ -22,6 +23,8 @@ class FirestoreRepository {
     private val storage = FirebaseStorage.getInstance().apply {
         maxUploadRetryTimeMillis = 30_000 // podrazumevano je 10 minuta
     }
+    // Poeni, lokacije i korisnička imena se upisuju samo preko functions/index.js
+    private val functions = FirebaseFunctions.getInstance("europe-west1")
 
     companion object {
         private const val TAG = "FirestoreRepository"
@@ -56,58 +59,26 @@ class FirestoreRepository {
         }
     }
 
-    // Transakcija: lokacija i poeni se upisuju zajedno. Bez interneta puca, umesto da čeka zauvek.
-    suspend fun addPoi(poi: PoiEntity, points: Int) {
-        val poiRef = poisCollection.document()
-        db.runTransaction { transaction ->
-            transaction.set(poiRef, PoiFirestoreModel.fromEntity(poi))
-            transaction.addScore(poi.author, points, counter = "poisAdded")
-            null
-        }.await()
-        Log.d(TAG, "POI added: ${poiRef.id}")
-    }
+    private suspend fun call(name: String, vararg data: Pair<String, Any>): Any? =
+        functions.getHttpsCallable(name).call(mapOf(*data)).await().data
 
-    suspend fun answerQuiz(poiId: String, username: String, answer: String): QuizResult {
-        val poiRef = poisCollection.document(poiId)
-        return db.runTransaction { transaction ->
-            val poi = transaction.get(poiRef).toObject(PoiFirestoreModel::class.java)
-            when {
-                poi == null -> QuizResult.ERROR
-                username in poi.answeredBy -> QuizResult.ALREADY_ANSWERED
-                !isCorrectAnswer(poi.quizAnswer, answer) -> QuizResult.WRONG
-                else -> {
-                    transaction.update(
-                        poiRef,
-                        "answeredBy", FieldValue.arrayUnion(username),
-                        "lastInteractionAt", System.currentTimeMillis()
-                    )
-                    transaction.addScore(username, poi.scoreValue, counter = "quizzesCompleted")
-                    QuizResult.CORRECT
-                }
-            }
-        }.await()
-    }
-
-    private fun Transaction.addScore(username: String, points: Int, counter: String) {
-        set(
-            usersCollection.document(username),
-            mapOf(
-                "username" to username,
-                "points" to FieldValue.increment(points.toLong()),
-                counter to FieldValue.increment(1)
-            ),
-            SetOptions.merge()
+    suspend fun addPoi(poi: PoiEntity, quizAnswer: String) {
+        call(
+            "addPoi",
+            "title" to poi.title,
+            "description" to poi.description,
+            "category" to poi.category,
+            "quizQuestion" to poi.quizQuestion,
+            "quizAnswer" to quizAnswer,
+            "lat" to poi.lat,
+            "lng" to poi.lng,
+            "imageUrl" to poi.imageUrl
         )
     }
 
-    suspend fun deletePoi(poiId: String) {
-        try {
-            poisCollection.document(poiId).delete().await()
-            Log.d(TAG, "POI deleted: $poiId")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error deleting POI", e)
-            throw e
-        }
+    suspend fun answerQuiz(poiId: String, answer: String): QuizResult {
+        val response = call("answerQuiz", "poiId" to poiId, "answer" to answer) as Map<*, *>
+        return QuizResult.valueOf(response["result"] as String)
     }
 
     // Optimizovano leaderboard observing
@@ -152,225 +123,59 @@ class FirestoreRepository {
         }
     }
 
-    fun observeUser(username: String): Flow<UserScoreEntity?> = callbackFlow {
-        val listener = usersCollection
-            .document(username)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.e(TAG, "Error observing user $username", error)
-                    trySend(null)
-                    return@addSnapshotListener
-                }
-                val user = try {
-                    snapshot?.toObject(UserScoreEntity::class.java)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error parsing user document", e)
-                    null
-                }
-                trySend(user)
-            }
-        awaitClose {
-            listener.remove()
-            Log.d(TAG, "User listener removed for $username")
-        }
-    }
-
-    suspend fun createUserIfMissing(username: String) {
-        try {
-            val doc = usersCollection.document(username).get().await()
-            if (!doc.exists()) {
-                // Kreiraj novog korisnika sa svim poljima
-                val user = UserScoreEntity(
-                    username = username,
-                    points = 0,
-                    poisAdded = 0,
-                    quizzesCompleted = 0
-                )
-                usersCollection.document(username).set(user).await()
-                Log.d(TAG, "✅ User created: $username with initialized stats")
-            } else {
-                // Proveri da li postojeći korisnik ima nova polja i dodaj ih ako ne postoje
-                val data = doc.data
-                var needsUpdate = false
-                val updates = mutableMapOf<String, Any>()
-
-                if (data?.get("poisAdded") == null) {
-                    updates["poisAdded"] = 0
-                    needsUpdate = true
-                    Log.d(TAG, "⚠️ User $username missing 'poisAdded' field, adding it...")
-                }
-
-                if (data?.get("quizzesCompleted") == null) {
-                    updates["quizzesCompleted"] = 0
-                    needsUpdate = true
-                    Log.d(TAG, "⚠️ User $username missing 'quizzesCompleted' field, adding it...")
-                }
-
-                if (needsUpdate) {
-                    usersCollection.document(username).update(updates).await()
-                    Log.d(TAG, "✅ User $username migrated with new fields: $updates")
+    /** null znači da je server potvrdio da profil ne postoji. Dok se to ne zna (npr. nema interneta), ne šalje ništa. */
+    fun observeUser(uid: String): Flow<UserScoreEntity?> = callbackFlow {
+        val listener = usersCollection.document(uid)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                when {
+                    snapshot == null -> close(error)
+                    snapshot.exists() -> trySend(snapshot.toObject(UserScoreEntity::class.java))
+                    !snapshot.metadata.isFromCache -> trySend(null)
                 }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ Error in createUserIfMissing for $username", e)
-        }
+        awaitClose { listener.remove() }
+    }.retryWhen { e, _ ->
+        Log.e(TAG, "Error observing user, retrying", e)
+        delay(5000)
+        true
     }
 
-    /** Vraća false ako je korisničko ime zauzeto. */
-    suspend fun createUser(
-        username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: Uri?
-    ): Boolean {
-        val userRef = usersCollection.document(username)
-        val user = UserScoreEntity(
-            username = username,
-            firstName = firstName,
-            lastName = lastName,
-            phoneNumber = phoneNumber
+    fun observePrivateProfile(uid: String): Flow<PrivateProfile?> = callbackFlow {
+        val listener = privateProfile(uid).addSnapshotListener { snapshot, error ->
+            if (error != null) Log.e(TAG, "Error observing private profile", error)
+            trySend(snapshot?.toObject(PrivateProfile::class.java))
+        }
+        awaitClose { listener.remove() }
+    }
+
+    private fun privateProfile(uid: String) =
+        usersCollection.document(uid).collection("private").document("profile")
+
+    suspend fun createProfile(username: String, details: PrivateProfile) {
+        call(
+            "createProfile",
+            "username" to username,
+            "firstName" to details.firstName,
+            "lastName" to details.lastName,
+            "phoneNumber" to details.phoneNumber
         )
-        val created = db.runTransaction { transaction ->
-            if (transaction.get(userRef).exists()) {
-                false
-            } else {
-                transaction.set(userRef, user)
-                true
-            }
+    }
+
+    // Transakcija jer obični upis bez interneta čeka zauvek
+    suspend fun updateProfile(uid: String, details: PrivateProfile?, photoUrl: String?) {
+        db.runTransaction { transaction ->
+            details?.let { transaction.set(privateProfile(uid), it) }
+            photoUrl?.let { transaction.update(usersCollection.document(uid), "photoUrl", it) }
+            null
         }.await()
-
-        // Slika ide tek kad je ime rezervisano, da ne bi prepisala tuđu.
-        if (created && photoUri != null) {
-            uploadUserPhoto(username, photoUri)?.let { userRef.update("photoUrl", it).await() }
-        }
-        return created
     }
 
-    // Optimizovano - batch operacija za atomic update
-    suspend fun addPoints(username: String, delta: Int) {
-        try {
-            createUserIfMissing(username)
-
-            val docRef = usersCollection.document(username)
-            db.runTransaction { transaction ->
-                val snapshot = transaction.get(docRef)
-                val currentPoints = snapshot.getLong("points")?.toInt() ?: 0
-                val newPoints = (currentPoints + delta).coerceAtLeast(0) // Ne dozvoli negativne poene
-                transaction.update(docRef, "points", newPoints)
-                null
-            }.await()
-            Log.d(TAG, "Points added to $username: +$delta (transaction successful)")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error adding points to $username", e)
-            // Fallback bez transakcije
-            try {
-                val doc = usersCollection.document(username).get().await()
-                val currentPoints = doc.getLong("points")?.toInt() ?: 0
-                val newPoints = (currentPoints + delta).coerceAtLeast(0)
-                usersCollection.document(username)
-                    .update("points", newPoints).await()
-                Log.d(TAG, "Points added using fallback method")
-            } catch (e2: Exception) {
-                Log.e(TAG, "Fallback also failed", e2)
-            }
-        }
-    }
-
-    suspend fun updateUser(user: UserScoreEntity) {
-        try {
-            usersCollection.document(user.username).set(user).await()
-            Log.d(TAG, "User updated: ${user.username}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating user", e)
-        }
-    }
-
-    suspend fun getUserByUsername(username: String): UserScoreEntity? {
-        return try {
-            Log.d(TAG, "Getting user data for: $username")
-            val doc = usersCollection.document(username).get().await()
-            val user = doc.toObject(UserScoreEntity::class.java)
-            Log.d(TAG, "User data retrieved: $user")
-            user
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting user by username: $username", e)
-            null
-        }
-    }
-
-    suspend fun updateUserProfile(
-        username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: Uri?
-    ): Boolean {
-        return try {
-            Log.d(TAG, "Updating user profile: $username, photoUri=$photoUri")
-
-            val changes = mutableMapOf<String, Any>(
-                "firstName" to firstName,
-                "lastName" to lastName,
-                "phoneNumber" to phoneNumber
-            )
-            if (photoUri != null) {
-                changes["photoUrl"] = uploadUserPhoto(username, photoUri) ?: return false
-            }
-
-            // Transakcija jer update() bez interneta čeka zauvek
-            db.runTransaction { it.update(usersCollection.document(username), changes) }.await()
-            Log.d(TAG, "User profile updated successfully: $username")
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating user profile: $username", e)
-            false
-        }
-    }
-
-    // Optimizovano - sa kompresijaom slike pre upload-a
-    suspend fun uploadUserPhoto(username: String, photoUri: Uri): String? {
-        return try {
-            Log.d(TAG, "=== STARTING PHOTO UPLOAD ===")
-            Log.d(TAG, "Username: $username, Photo URI: $photoUri")
-
-            val photoRef = storage.reference.child("user_photos/$username.jpg")
-            Log.d(TAG, "Storage reference: ${photoRef.path}")
-
-            // Upload sa progress tracking-om
-            val uploadTask = photoRef.putFile(photoUri)
-            val result = uploadTask.await()
-
-            Log.d(TAG, "File uploaded: ${result.bytesTransferred} bytes")
-
-            val downloadUrl = photoRef.downloadUrl.await()
-            Log.d(TAG, "Download URL: $downloadUrl")
-
-            downloadUrl.toString()
-        } catch (e: Exception) {
-            Log.e(TAG, "Photo upload failed", e)
-            null
-        }
-    }
-
-    suspend fun uploadImageToStorage(imageUri: Uri, storagePath: String): String? {
-        return try {
-            Log.d(TAG, "Starting image upload: $storagePath")
-
-            val imageRef = storage.reference.child(storagePath)
-            val uploadTask = imageRef.putFile(imageUri)
-            val result = uploadTask.await()
-
-            Log.d(TAG, "Image uploaded: ${result.bytesTransferred} bytes")
-
-            val downloadUrl = imageRef.downloadUrl.await()
-            Log.d(TAG, "Download URL obtained")
-
-            downloadUrl.toString()
-        } catch (e: Exception) {
-            Log.e(TAG, "Image upload failed", e)
-            null
-        }
+    /** Vraća adresu za prikaz fotografije. */
+    suspend fun uploadPhoto(path: String, jpeg: ByteArray): String {
+        val photoRef = storage.reference.child(path)
+        val metadata = StorageMetadata.Builder().setContentType("image/jpeg").build()
+        photoRef.putBytes(jpeg, metadata).await()
+        return photoRef.downloadUrl.await().toString()
     }
 
     fun observeUserLocations(): Flow<List<UserLocationEntity>> = callbackFlow {
@@ -417,6 +222,7 @@ class FirestoreRepository {
     }
 }
 
+@IgnoreExtraProperties
 data class PoiFirestoreModel(
     val title: String = "",
     val description: String = "",
@@ -425,7 +231,6 @@ data class PoiFirestoreModel(
     val author: String = "",
     val category: String = "general",
     val quizQuestion: String = "",
-    val quizAnswer: String = "",
     val imageUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val lastInteractionAt: Long = System.currentTimeMillis(),
@@ -443,32 +248,11 @@ data class PoiFirestoreModel(
             author = author,
             category = category,
             quizQuestion = quizQuestion,
-            quizAnswer = quizAnswer,
             imageUrl = imageUrl,
             createdAt = createdAt,
             lastInteractionAt = lastInteractionAt,
             scoreValue = scoreValue,
             answeredBy = answeredBy
         )
-    }
-
-    companion object {
-        fun fromEntity(entity: PoiEntity): PoiFirestoreModel {
-            return PoiFirestoreModel(
-                title = entity.title,
-                description = entity.description,
-                lat = entity.lat,
-                lng = entity.lng,
-                author = entity.author,
-                category = entity.category,
-                quizQuestion = entity.quizQuestion,
-                quizAnswer = entity.quizAnswer,
-                imageUrl = entity.imageUrl,
-                createdAt = entity.createdAt,
-                lastInteractionAt = entity.lastInteractionAt,
-                scoreValue = entity.scoreValue,
-                answeredBy = entity.answeredBy
-            )
-        }
     }
 }

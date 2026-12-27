@@ -302,9 +302,7 @@ fun MapScreen(
                                     GeoPoint(loc.latitude, loc.longitude),
                                     GeoPoint(poi.lat, poi.lng)
                                 )
-                                val username by viewModel.username.collectAsState()
-                                val hasAlreadyAnswered =
-                                    username != null && poi.answeredBy.contains(username)
+                                val hasAlreadyAnswered = currentUid in poi.answeredBy
 
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -420,14 +418,9 @@ fun QuizDialog(
     var isChecking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<QuizResult?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var alreadyAnswered by remember { mutableStateOf(false) }
-    val username by viewModel.username.collectAsState()
-
-    LaunchedEffect(poi, username) {
-        if (username != null) {
-            alreadyAnswered = poi.answeredBy.contains(username)
-        }
-    }
+    val currentUid by viewModel.currentUid.collectAsState()
+    // Dok čekamo odgovor servera, lista može da se osveži pre nego što stigne rezultat
+    val alreadyAnswered = !isChecking && currentUid in poi.answeredBy
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -494,11 +487,10 @@ fun QuizDialog(
             if (result == null && !alreadyAnswered) {
                 Button(
                     onClick = {
-                        if (username != null && userAnswer.isNotBlank()) {
+                        if (userAnswer.isNotBlank()) {
                             isChecking = true
                             viewModel.answerQuiz(
                                 poi.firestoreId,
-                                username!!,
                                 userAnswer
                             ) { outcome ->
                                 isChecking = false

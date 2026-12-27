@@ -1,0 +1,51 @@
+# Server: pravila, funkcije i prenos podataka
+
+Telefon ne upisuje poene, lokacije ni korisnička imena. To rade funkcije u `functions/index.js`, a `firestore.rules` i `storage.rules` odbijaju sve ostalo.
+
+| Putanja | Sadržaj | Ko čita | Ko upisuje |
+|---|---|---|---|
+| `users/{uid}` | korisničko ime, poeni, statistika, slika | prijavljeni | funkcije; vlasnik samo `photoUrl` |
+| `users/{uid}/private/profile` | ime, prezime, telefon | vlasnik | vlasnik |
+| `usernames/{ime malim slovima}` | čije je ime | niko | funkcije |
+| `pois/{id}` | mesto i pitanje, `answeredBy` je lista uid-ova | prijavljeni | funkcije |
+| `pois/{id}/private/quiz` | tačan odgovor | niko | funkcije |
+| `user_locations/{uid}` | poslednja lokacija | prijavljeni | vlasnik |
+| Storage `user_photos/{uid}/`, `poi_photos/{uid}/` | JPEG do 3 MB | prijavljeni | vlasnik |
+
+## Testovi
+
+Potrebni su Node 24 i Java 21. Testovi rade na lokalnom Firebase-u i ne diraju pravu bazu.
+
+```
+cd functions
+npm ci
+npm test
+```
+
+## Puštanje
+
+Stare verzije aplikacije posle ovoga ne rade, jer koriste stari oblik podataka.
+
+1. Prijava: `npx firebase-tools@14 login`
+2. Pravila i funkcije, iz korena projekta: `npx firebase-tools@14 deploy --only firestore:rules,storage,functions`
+3. Prenos postojećih podataka (dole).
+4. Instaliranje nove verzije aplikacije.
+
+## Prenos postojećih podataka
+
+Jednom, posle koraka 2. Skripta traži privremeni ključ: Firebase Console → Project settings → Service accounts → Generate new private key. Sačuvaj ga van projekta.
+
+```
+cd functions
+export GOOGLE_APPLICATION_CREDENTIALS=~/Downloads/ime-fajla.json
+npm run migrate                # samo prikazuje šta bi uradila
+npm run migrate -- --apply     # pravi rezervnu kopiju, pa upisuje
+```
+
+- `MOVE`: profil prelazi na nalog sa istim imenom, uz sve poene.
+- `PARK`: profil nema nalog ili je ime zauzeto. Ostaje u `legacy_users`, ništa se ne briše.
+- `PLACE`: tačan odgovor se sklanja iz javnog dela mesta.
+
+Ako se prekine, pokreni je ponovo: nastavlja gde je stala.
+
+Posle prenosa obriši ključ u Google Cloud Console → IAM → Service accounts → Keys, kao i fajl. Fajl `migration-backup-*.json` sadrži telefone, pa ga čuvaj na sigurnom i ne šalji dalje.

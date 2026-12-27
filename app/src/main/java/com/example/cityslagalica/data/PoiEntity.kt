@@ -10,7 +10,6 @@ data class PoiEntity(
     val author: String = "",
     val category: String = "general",
     val quizQuestion: String = "",
-    val quizAnswer: String = "",
     val imageUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val lastInteractionAt: Long = System.currentTimeMillis(),

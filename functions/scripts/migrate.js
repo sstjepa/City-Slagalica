@@ -1,4 +1,4 @@
-// One-time move from users/{username} to users/{uid}. See docs/MIGRATION.md.
+// One-time move from users/{username} to users/{uid}. See docs/BACKEND.md.
 //   node scripts/migrate.js            shows what would change
 //   node scripts/migrate.js --apply    writes a backup file, then changes the database
 const fs = require("node:fs");

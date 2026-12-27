@@ -18,7 +18,7 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 @Composable
 fun LeaderboardScreen(viewModel: AppViewModel) {
     val leaderboard by viewModel.leaderboard.collectAsState()
-    val currentUsername by viewModel.username.collectAsState()
+    val currentUid by viewModel.currentUid.collectAsState()
 
     Scaffold(
         topBar = {
@@ -105,7 +105,7 @@ fun LeaderboardScreen(viewModel: AppViewModel) {
                             LeaderboardItem(
                                 rank = index + 1,
                                 user = user,
-                                isCurrentUser = user.username == currentUsername
+                                isCurrentUser = user.uid == currentUid
                             )
                             if (index < leaderboard.lastIndex) {
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

@@ -21,12 +21,6 @@ class RulesTest {
     }
 
     @Test
-    fun `answer ignores case and surrounding spaces`() {
-        assertTrue(isCorrectAnswer("Knez Mihailo", "  knez mihailo "))
-        assertFalse(isCorrectAnswer("1892", "1893"))
-    }
-
-    @Test
     fun `distance matches a known value`() {
         // Trg Republike to Kalemegdan (Pobednik) is about 1.2 km
         val meters = distanceMeters(GeoPoint(44.8163, 20.4602), GeoPoint(44.8230, 20.4476))

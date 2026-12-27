@@ -95,7 +95,9 @@ class LocationTrackingWorker(
 
     private suspend fun sendLocationToFirebase(userId: String, location: Location) {
         try {
-            val usernameDisplay = auth.currentUser?.displayName ?: userId
+            val usernameDisplay = withTimeoutOrNull(5000L) {
+                repository.observeUser(userId).first()
+            }?.username ?: return
 
             val locationData = hashMapOf(
                 "userId" to userId,            // canonical UID

@@ -1,12 +1,13 @@
 package com.example.cityslagalica.data
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
+import com.example.cityslagalica.util.compressPhoto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 
-class Repository private constructor(context: Context) {
+class Repository private constructor(private val context: Context) {
     private val firestore = FirestoreRepository()
     val userPrefs = UserPrefs(context)
 
@@ -30,97 +31,36 @@ class Repository private constructor(context: Context) {
             emit(emptyList())
         }
 
-    suspend fun addPoi(poi: PoiEntity) = firestore.addPoi(poi, points = 5)
+    suspend fun addPoi(poi: PoiEntity, quizAnswer: String) = firestore.addPoi(poi, quizAnswer)
 
-    suspend fun answerQuiz(firestoreId: String, username: String, answer: String): QuizResult {
+    suspend fun answerQuiz(firestoreId: String, answer: String): QuizResult {
         return try {
-            firestore.answerQuiz(firestoreId, username, answer)
+            firestore.answerQuiz(firestoreId, answer)
         } catch (e: Exception) {
             Log.e(TAG, "Error answering quiz", e)
             QuizResult.ERROR
         }
     }
 
-    private suspend fun ensureUser(username: String) {
-        try {
-            firestore.createUserIfMissing(username)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error ensuring user exists", e)
-        }
-    }
-
-    fun observeUsername() = userPrefs.username
-
     fun observeUserLocations(): Flow<List<UserLocationEntity>> = firestore.observeUserLocations()
 
-    // Nova funkcija - direktno prati korisnika iz Firestore-a
-    fun observeUser(username: String): Flow<UserScoreEntity?> = firestore.observeUser(username)
+    fun observeUser(uid: String): Flow<UserScoreEntity?> = firestore.observeUser(uid)
 
-    suspend fun createUserIfMissing(username: String) = ensureUser(username)
+    fun observePrivateProfile(uid: String): Flow<PrivateProfile?> = firestore.observePrivateProfile(uid)
 
-    suspend fun createUser(
-        username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: android.net.Uri?
-    ): Boolean = firestore.createUser(username, firstName, lastName, phoneNumber, photoUri)
+    suspend fun createProfile(username: String, details: PrivateProfile) =
+        firestore.createProfile(username, details)
 
-    suspend fun getUserData(username: String): UserScoreEntity? {
-        return try {
-            firestore.getUserByUsername(username)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting user data", e)
-            null
-        }
+    suspend fun updateProfile(uid: String, details: PrivateProfile?, photoUri: Uri?) {
+        val photoUrl = photoUri?.let { uploadPhoto(it, "user_photos/$uid/profile.jpg") }
+        firestore.updateProfile(uid, details, photoUrl)
     }
 
-    suspend fun updateUserProfile(
-        username: String,
-        firstName: String,
-        lastName: String,
-        phoneNumber: String,
-        photoUri: android.net.Uri?
-    ): Boolean {
-        return try {
-            firestore.updateUserProfile(username, firstName, lastName, phoneNumber, photoUri)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error updating user profile", e)
-            false
-        }
-    }
+    suspend fun uploadPoiImage(uid: String, imageUri: Uri): String =
+        uploadPhoto(imageUri, "poi_photos/$uid/${System.currentTimeMillis()}.jpg")
 
-    suspend fun currentUsername(): String? = try {
-        userPrefs.username.first()
-    } catch (e: Exception) {
-        Log.e(TAG, "Error getting current username", e)
-        null
-    }
-
-    suspend fun clearUsername() {
-        try {
-            userPrefs.clearUsername()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error clearing username", e)
-        }
-    }
-
-    suspend fun setUsername(name: String) {
-        try {
-            userPrefs.setUsername(name)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error setting username", e)
-        }
-    }
-
-    suspend fun uploadPoiImage(imageUri: android.net.Uri, poiId: String): String? {
-        return try {
-            firestore.uploadImageToStorage(imageUri, "poi_photos/$poiId.jpg")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error uploading POI image", e)
-            null
-        }
-    }
+    private suspend fun uploadPhoto(uri: Uri, path: String): String =
+        firestore.uploadPhoto(path, compressPhoto(context, uri))
 
     // Funkcije za čuvanje i dobijanje poslednje lokacije
     suspend fun saveLastLocation(latitude: Double, longitude: Double) {

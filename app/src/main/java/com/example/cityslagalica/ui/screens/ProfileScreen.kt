@@ -21,42 +21,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.example.cityslagalica.data.UserScoreEntity
+import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.viewmodel.AppViewModel
+import com.example.cityslagalica.viewmodel.Session
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(viewModel: AppViewModel) {
-    val username by viewModel.username.collectAsState()
-    var userData by remember { mutableStateOf<UserScoreEntity?>(null) }
+    val session by viewModel.session.collectAsState()
+    val user = (session as? Session.Ready)?.user ?: return
+    val privateProfile by viewModel.privateProfile.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showEditDialog by rememberSaveable { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
-
-    // Funkcija za učitavanje podataka
-    fun loadUserData() {
-        username?.let { user ->
-            isLoading = true
-            viewModel.getUserData(user) { data ->
-                userData = data
-                isLoading = false
-            }
-        }
-    }
-
-    // Učitaj podatke pri prvom učitavanju
-    LaunchedEffect(username) {
-        loadUserData()
-    }
-
-    // Osvežavaj podatke svake 3 sekunde dok je ekran aktivan
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(3000) // Osvežavanje na svake 3 sekunde
-            loadUserData()
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -97,9 +74,9 @@ fun ProfileScreen(viewModel: AppViewModel) {
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (userData?.photoUrl?.isNotEmpty() == true) {
+                    if (user.photoUrl.isNotEmpty()) {
                         Image(
-                            painter = rememberAsyncImagePainter(userData?.photoUrl),
+                            painter = rememberAsyncImagePainter(user.photoUrl),
                             contentDescription = "User photo",
                             modifier = Modifier
                                 .size(100.dp)
@@ -117,21 +94,18 @@ fun ProfileScreen(viewModel: AppViewModel) {
 
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = username ?: "Korisnik",
+                        text = user.username,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
 
-                    if (userData?.firstName?.isNotEmpty() == true || userData?.lastName?.isNotEmpty() == true) {
+                    privateProfile?.let { details ->
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "${userData?.firstName ?: ""} ${userData?.lastName ?: ""}".trim(),
+                            text = "${details.firstName} ${details.lastName}".trim(),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
-                    }
-
-                    if (userData?.phoneNumber?.isNotEmpty() == true) {
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -142,7 +116,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = userData?.phoneNumber ?: "",
+                                text = details.phoneNumber,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                             )
@@ -159,7 +133,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "${userData?.points ?: 0} poena",
+                            text = "${user.points} poena",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -180,7 +154,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             StatCard(
                 icon = Icons.Default.Place,
                 title = "Dodato lokacija",
-                value = "${userData?.poisAdded ?: 0}",
+                value = "${user.poisAdded}",
                 color = MaterialTheme.colorScheme.primary
             )
 
@@ -189,7 +163,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
             StatCard(
                 icon = Icons.Default.Check,
                 title = "Tačnih odgovora",
-                value = "${userData?.quizzesCompleted ?: 0}",
+                value = "${user.quizzesCompleted}",
                 color = MaterialTheme.colorScheme.tertiary
             )
 
@@ -262,18 +236,12 @@ fun ProfileScreen(viewModel: AppViewModel) {
         }
     }
 
-    if (showEditDialog && username != null && userData != null) {
+    privateProfile?.takeIf { showEditDialog }?.let { details ->
         EditProfileDialog(
             viewModel = viewModel,
-            username = username!!,
-            currentUserData = userData!!,
-            onDismiss = { showEditDialog = false },
-            onSuccess = {
-                viewModel.getUserData(username!!) { data ->
-                    userData = data
-                }
-                showEditDialog = false
-            }
+            photoUrl = user.photoUrl,
+            details = details,
+            onDismiss = { showEditDialog = false }
         )
     }
 
@@ -308,14 +276,13 @@ fun ProfileScreen(viewModel: AppViewModel) {
 @Composable
 fun EditProfileDialog(
     viewModel: AppViewModel,
-    username: String,
-    currentUserData: UserScoreEntity,
-    onDismiss: () -> Unit,
-    onSuccess: () -> Unit
+    photoUrl: String,
+    details: PrivateProfile,
+    onDismiss: () -> Unit
 ) {
-    var firstName by rememberSaveable { mutableStateOf(currentUserData.firstName) }
-    var lastName by rememberSaveable { mutableStateOf(currentUserData.lastName) }
-    var phoneNumber by rememberSaveable { mutableStateOf(currentUserData.phoneNumber) }
+    var firstName by rememberSaveable { mutableStateOf(details.firstName) }
+    var lastName by rememberSaveable { mutableStateOf(details.lastName) }
+    var phoneNumber by rememberSaveable { mutableStateOf(details.phoneNumber) }
     var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -361,7 +328,7 @@ fun EditProfileDialog(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        val displayPhotoUri = photoUri ?: currentUserData.photoUrl.takeIf { it.isNotEmpty() }
+                        val displayPhotoUri = photoUri ?: photoUrl.takeIf { it.isNotEmpty() }
                         if (displayPhotoUri != null) {
                             Image(
                                 painter = rememberAsyncImagePainter(displayPhotoUri),
@@ -431,16 +398,13 @@ fun EditProfileDialog(
                         else -> {
                             isLoading = true
                             errorMessage = null
-                            viewModel.updateUserProfile(
-                                username = username,
-                                firstName = firstName,
-                                lastName = lastName,
-                                phoneNumber = phoneNumber,
-                                photoUri = photoUri
+                            viewModel.updateProfile(
+                                PrivateProfile(firstName, lastName, phoneNumber),
+                                photoUri
                             ) { success, error ->
                                 isLoading = false
                                 if (success) {
-                                    onSuccess()
+                                    onDismiss()
                                 } else {
                                     errorMessage = error
                                 }

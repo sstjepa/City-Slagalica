@@ -21,13 +21,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @Composable
-fun AuthenticationScreen(viewModel: AppViewModel) {
+fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
     var isLogin by rememberSaveable { mutableStateOf(true) }
+    val showProfileFields = needsProfile || !isLogin
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
@@ -90,13 +92,17 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
         Spacer(Modifier.height(32.dp))
 
         Text(
-            text = if (isLogin) "Prijavite se" else "Registrujte se",
+            text = when {
+                needsProfile -> "Dovršite profil"
+                isLogin -> "Prijavite se"
+                else -> "Registrujte se"
+            },
             style = MaterialTheme.typography.titleLarge
         )
 
         Spacer(Modifier.height(24.dp))
 
-        if (!isLogin) {
+        if (showProfileFields) {
             Card(
                 modifier = Modifier
                     .size(120.dp)
@@ -181,36 +187,38 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
             Spacer(Modifier.height(12.dp))
         }
 
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            leadingIcon = { Icon(Icons.Default.Email, null) }
-        )
+        if (!needsProfile) {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text("Email") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                leadingIcon = { Icon(Icons.Default.Email, null) }
+            )
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Lozinka") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            leadingIcon = { Icon(Icons.Default.Lock, null) },
-            trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(
-                        if (passwordVisible) Icons.Default.Check else Icons.Default.Close,
-                        contentDescription = if (passwordVisible) "Sakrij" else "Prikaži"
-                    )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Lozinka") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                leadingIcon = { Icon(Icons.Default.Lock, null) },
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(
+                            if (passwordVisible) Icons.Default.Check else Icons.Default.Close,
+                            contentDescription = if (passwordVisible) "Sakrij" else "Prikaži"
+                        )
+                    }
                 }
-            }
-        )
+            )
+        }
 
         if (errorMessage != null) {
             Spacer(Modifier.height(8.dp))
@@ -227,7 +235,7 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
             onClick = {
                 isLoading = true
                 errorMessage = null
-                if (isLogin) {
+                if (!showProfileFields) {
                     viewModel.signIn(email.trim(), password) { success, error ->
                         isLoading = false
                         if (!success) errorMessage = error
@@ -250,25 +258,23 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
                             errorMessage = "Unesite broj telefona"
                             isLoading = false
                         }
-                        email.isBlank() -> {
-                            errorMessage = "Unesite email"
-                            isLoading = false
-                        }
-                        password.isBlank() -> {
-                            errorMessage = "Unesite lozinku"
-                            isLoading = false
-                        }
                         else -> {
-                            viewModel.signUp(email.trim(), password, username.trim(), firstName, lastName, phoneNumber, photoUri) { success, error ->
+                            val details = PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim())
+                            val onResult = { success: Boolean, error: String? ->
                                 isLoading = false
                                 if (!success) errorMessage = error
+                            }
+                            if (needsProfile) {
+                                viewModel.createProfile(username.trim(), details, photoUri, onResult)
+                            } else {
+                                viewModel.signUp(email.trim(), password, username.trim(), details, photoUri, onResult)
                             }
                         }
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !isLoading && email.isNotBlank() && password.isNotBlank()
+            enabled = !isLoading && (needsProfile || email.isNotBlank() && password.isNotBlank())
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -276,23 +282,32 @@ fun AuthenticationScreen(viewModel: AppViewModel) {
                     color = MaterialTheme.colorScheme.onPrimary
                 )
             } else {
-                Text(if (isLogin) "Prijavi se" else "Registruj se")
+                Text(
+                    when {
+                        needsProfile -> "Sačuvaj"
+                        isLogin -> "Prijavi se"
+                        else -> "Registruj se"
+                    }
+                )
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
         TextButton(onClick = {
-            isLogin = !isLogin
+            if (needsProfile) viewModel.signOut() else isLogin = !isLogin
             errorMessage = null
         }) {
             Text(
-                if (isLogin) "Nemate nalog? Registrujte se"
-                else "Već imate nalog? Prijavite se"
+                when {
+                    needsProfile -> "Odjavi se"
+                    isLogin -> "Nemate nalog? Registrujte se"
+                    else -> "Već imate nalog? Prijavite se"
+                }
             )
         }
 
-        if (isLogin) {
+        if (!showProfileFields) {
             TextButton(onClick = {
                 if (email.isNotBlank()) {
                     viewModel.resetPassword(email) { success, error ->

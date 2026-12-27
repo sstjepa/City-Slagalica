@@ -7,7 +7,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -21,6 +23,8 @@ import com.example.cityslagalica.ui.screens.LeaderboardScreen
 import com.example.cityslagalica.ui.screens.ProfileScreen
 import com.example.cityslagalica.ui.screens.PoiListScreen
 import com.example.cityslagalica.viewmodel.AppViewModel
+import com.example.cityslagalica.viewmodel.Session
+import kotlinx.coroutines.delay
 
 sealed class Screen(val route: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     object Map : Screen("map", "Mapa", Icons.Default.Place)
@@ -36,11 +40,13 @@ fun AppNavHost(
     askLocationPermission: () -> Unit
 ) {
     val navController = rememberNavController()
-    val isAuthenticated by viewModel.isAuthenticated.collectAsState()
+    val session by viewModel.session.collectAsState()
 
-    if (!isAuthenticated) {
+    if (session is Session.Loading) {
+        LoadingScreen(onSignOut = viewModel::signOut)
+    } else if (session !is Session.Ready) {
         // Authentication flow
-        AuthenticationScreen(viewModel = viewModel)
+        AuthenticationScreen(viewModel = viewModel, needsProfile = session is Session.NeedsProfile)
     } else {
         // Main app with bottom navigation
         Scaffold(
@@ -101,6 +107,26 @@ fun AppNavHost(
                     ProfileScreen(viewModel = viewModel)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen(onSignOut: () -> Unit) {
+    var isSlow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(5000)
+        isSlow = true
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+    ) {
+        CircularProgressIndicator()
+        if (isSlow) {
+            Text("Profil se ne učitava. Proverite internet.")
+            TextButton(onClick = onSignOut) { Text("Odjavi se") }
         }
     }
 }

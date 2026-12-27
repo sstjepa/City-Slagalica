@@ -27,7 +27,6 @@ fun AddPoiScreen(
     onPoiAdded: () -> Unit = {}
 ) {
     val myLocation by viewModel.myLocation.collectAsState()
-    val username by viewModel.username.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     var title by rememberSaveable { mutableStateOf("") }
@@ -238,7 +237,7 @@ fun AddPoiScreen(
 
             Button(
                 onClick = {
-                    if (myLocation != null && username != null) {
+                    if (myLocation != null) {
                         isSubmitting = true
                         errorMessage = null
                         viewModel.addPoi(
@@ -246,7 +245,6 @@ fun AddPoiScreen(
                             description = description,
                             lat = myLocation!!.latitude,
                             lng = myLocation!!.longitude,
-                            author = username!!,
                             category = category.ifBlank { "opšte" },
                             question = quizQuestion,
                             answer = quizAnswer,
