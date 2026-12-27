@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.BuildConfig
 import com.example.cityslagalica.data.PrivateProfile
@@ -56,7 +57,7 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 import com.example.cityslagalica.viewmodel.Session
 
 @Composable
-fun ProfileScreen(viewModel: AppViewModel) {
+fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val session by viewModel.session.collectAsState()
     val user = (session as? Session.Ready)?.user
     val details by viewModel.privateProfile.collectAsState()
@@ -74,7 +75,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Row(

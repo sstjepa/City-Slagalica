@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.ServerFunction
@@ -54,7 +55,7 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun PoiListScreen(viewModel: AppViewModel) {
+fun PoiListScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val pois by viewModel.filteredPois.collectAsState()
     val filter by viewModel.filter.collectAsState()
     val myLocation by viewModel.myLocation.collectAsState()
@@ -74,7 +75,7 @@ fun PoiListScreen(viewModel: AppViewModel) {
         Box(Modifier.statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(bottom = bottomPadding)
             ) {
                 item {
                     Text(

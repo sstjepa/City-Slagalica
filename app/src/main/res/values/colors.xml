@@ -2,5 +2,8 @@
 <resources>
     <!-- Iste vrednosti kao u ui/theme/Theme.kt -->
     <color name="accent">#5B2488</color>
+    <color name="icon_background">#F5F5F7</color>
+    <color name="logo_ink">#1D1D1F</color>
+    <color name="logo_accent">@color/accent</color>
     <color name="background">#F5F5F7</color>
 </resources>

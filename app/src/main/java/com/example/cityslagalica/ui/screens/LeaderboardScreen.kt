@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.ui.components.Avatar
@@ -36,7 +37,7 @@ import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @Composable
-fun LeaderboardScreen(viewModel: AppViewModel) {
+fun LeaderboardScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val leaderboard by viewModel.leaderboard.collectAsState()
     val uid by viewModel.currentUid.collectAsState()
 
@@ -44,7 +45,7 @@ fun LeaderboardScreen(viewModel: AppViewModel) {
         Box(Modifier.statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = bottomPadding)
             ) {
                 item {
                     Column(Modifier.padding(start = 4.dp, bottom = 20.dp)) {

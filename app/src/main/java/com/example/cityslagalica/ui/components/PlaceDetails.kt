@@ -47,12 +47,12 @@ fun PlaceDetails(
     var showAll by remember(poi.firestoreId) { mutableStateOf(false) }
     var isCut by remember(poi.firestoreId) { mutableStateOf(false) }
 
-    // Kad je telefon položen, fotografija se smanjuje da bi i naziv stao
+    // Na niskom ekranu fotografija se smanjuje, a kad je telefon položen za nju nema mesta
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
 
     Column(modifier) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            if (poi.imageUrl.isNotBlank()) {
+            if (poi.imageUrl.isNotBlank() && windowHeight > 480.dp) {
                 PlacePhoto(
                     url = poi.imageUrl,
                     description = poi.title,

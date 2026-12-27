@@ -3,17 +3,12 @@ package com.example.cityslagalica.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -24,7 +19,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.cityslagalica.R
-import com.example.cityslagalica.ui.components.Hairline
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.screens.AuthenticationScreen
 import com.example.cityslagalica.ui.screens.MapScreen
@@ -37,12 +31,17 @@ import com.example.cityslagalica.viewmodel.Session
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Screen(val route: String, val title: String, @DrawableRes val icon: Int) {
-    Map("map", "Mapa", R.drawable.ic_map),
-    PoiList("poi_list", "Lista", R.drawable.ic_list),
-    AddPoi("add_poi", "Dodaj", R.drawable.ic_add),
-    Leaderboard("leaderboard", "Rang", R.drawable.ic_trophy),
-    Profile("profile", "Profil", R.drawable.ic_person)
+enum class Screen(
+    val route: String,
+    val title: String,
+    @DrawableRes val icon: Int,
+    @DrawableRes val selectedIcon: Int = icon
+) {
+    Map("map", "Mapa", R.drawable.ic_map, R.drawable.ic_map_filled),
+    PoiList("poi_list", "Lista", R.drawable.ic_list, R.drawable.ic_list_filled),
+    AddPoi("add_poi", "Dodaj mesto", R.drawable.ic_add),
+    Leaderboard("leaderboard", "Rang", R.drawable.ic_trophy, R.drawable.ic_trophy_filled),
+    Profile("profile", "Profil", R.drawable.ic_person, R.drawable.ic_person_filled)
 }
 
 @Composable
@@ -61,14 +60,14 @@ fun AppNavHost(
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         val backStackEntry by navController.currentBackStackEntryAsState()
-        val route = backStackEntry?.destination?.route ?: Screen.Map.route
+        val current = Screen.entries.find { it.route == backStackEntry?.destination?.route } ?: Screen.Map
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0), // each screen handles the status bar itself
             snackbarHost = {
                 SnackbarHost(snackbar) { Snackbar(it, shape = CircleShape) }
             },
             bottomBar = {
-                TabBar(route) { screen ->
+                TabBar(current) { screen ->
                     navController.navigate(screen.route) {
                         popUpTo(navController.graph.findStartDestination().id) {
                             saveState = true
@@ -79,14 +78,12 @@ fun AppNavHost(
                 }
             }
         ) { innerPadding ->
-            val isMapVisible = route == Screen.Map.route
+            val isMapVisible = current == Screen.Map
+            // Sadržaj ide i ispod trake, a svaki ekran ostavlja toliko mesta na kraju
+            val barHeight = innerPadding.calculateBottomPadding()
             var placesAdded by remember { mutableIntStateOf(0) }
 
-            Box(
-                Modifier
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-            ) {
+            Box {
                 // Pravljenje mape traje oko sekunde, pa ona ostaje spremna ispod drugih ekrana, ali tada miruje
                 CompositionLocalProvider(
                     LocalLifecycleOwner provides rememberLifecycleOwner(
@@ -97,7 +94,8 @@ fun AppNavHost(
                         viewModel = viewModel,
                         askLocationPermission = askLocationPermission,
                         isVisible = isMapVisible,
-                        placesAdded = placesAdded
+                        placesAdded = placesAdded,
+                        bottomPadding = barHeight
                     )
                 }
                 NavHost(
@@ -108,11 +106,12 @@ fun AppNavHost(
                 ) {
                     composable(Screen.Map.route) { /* mapa je ispod */ }
                     composable(Screen.PoiList.route) {
-                        PoiListScreen(viewModel = viewModel)
+                        PoiListScreen(viewModel = viewModel, bottomPadding = barHeight)
                     }
                     composable(Screen.AddPoi.route) {
                         AddPoiScreen(
                             viewModel = viewModel,
+                            bottomPadding = barHeight,
                             onPoiAdded = { title ->
                                 placesAdded++
                                 scope.launch { snackbar.showSnackbar("$title je na mapi, +5 poena") }
@@ -125,10 +124,10 @@ fun AppNavHost(
                         )
                     }
                     composable(Screen.Leaderboard.route) {
-                        LeaderboardScreen(viewModel = viewModel)
+                        LeaderboardScreen(viewModel = viewModel, bottomPadding = barHeight)
                     }
                     composable(Screen.Profile.route) {
-                        ProfileScreen(viewModel = viewModel)
+                        ProfileScreen(viewModel = viewModel, bottomPadding = barHeight)
                     }
                 }
                 if (session is Session.Loading) SlowProfileNotice(onSignOut = viewModel::signOut)
@@ -154,31 +153,6 @@ private fun SlowProfileNotice(onSignOut: () -> Unit) {
             Text("Profil se ne učitava", style = MaterialTheme.typography.titleLarge)
             Text("Čim se internet vrati, nastaviće se samo", style = MaterialTheme.typography.bodyLarge)
             TextLink("Odjavi se", onSignOut)
-        }
-    }
-}
-
-@Composable
-private fun TabBar(currentRoute: String, onSelect: (Screen) -> Unit) {
-    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-        Hairline()
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup(), horizontalArrangement = Arrangement.Center) {
-            Screen.entries.forEach { screen ->
-                val isSelected = screen.route == currentRoute
-                val color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .widthIn(max = 120.dp)
-                        .selectable(isSelected, interactionSource = null, indication = null, role = Role.Tab) { onSelect(screen) }
-                        .padding(top = 8.dp, bottom = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(painterResource(screen.icon), contentDescription = null, Modifier.size(25.dp), color)
-                    Text(screen.title, style = MaterialTheme.typography.labelSmall, color = color)
-                }
-            }
         }
     }
 }

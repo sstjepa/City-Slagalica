@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.cityslagalica.R
@@ -49,7 +50,7 @@ import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.viewmodel.AppViewModel
 
 @Composable
-fun AddPoiScreen(viewModel: AppViewModel, onPoiAdded: (String) -> Unit) {
+fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String) -> Unit) {
     val myLocation by viewModel.myLocation.collectAsState()
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -73,7 +74,7 @@ fun AddPoiScreen(viewModel: AppViewModel, onPoiAdded: (String) -> Unit) {
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Column(Modifier.padding(horizontal = 4.dp)) {

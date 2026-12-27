@@ -1,10 +1,7 @@
 package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -56,10 +52,8 @@ import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.GoogleButton
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.Hairline
-import com.example.cityslagalica.ui.components.PieceEdges
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.TextLink
-import com.example.cityslagalica.ui.components.addPiece
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.util.missingPasswordRules
@@ -139,7 +133,9 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                 .padding(horizontal = 20.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            if (!showProfileFields) PuzzleLogo(Modifier.padding(top = 24.dp))
+            if (!showProfileFields) {
+                Image(painterResource(R.drawable.logo), null, Modifier.padding(top = 24.dp).size(88.dp))
+            }
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     when {
@@ -295,27 +291,5 @@ private fun PasswordRow(password: String, onChange: (String) -> Unit, isNew: Boo
                 Modifier.size(22.dp), MaterialTheme.colorScheme.primary
             )
         }
-    }
-}
-
-/** Slagalica kojoj poslednji deo upravo dolazi na mesto. */
-@Composable
-private fun PuzzleLogo(modifier: Modifier = Modifier) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    val accent = MaterialTheme.colorScheme.primary
-    val place = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { place.animateTo(1f, tween(700, delayMillis = 200, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) }
-    Canvas(modifier.size(88.dp)) {
-        val gap = 1.5.dp.toPx()
-        val away = 12.dp.toPx() * (1 - place.value)
-        val piece = (size.width - gap) / 2
-        val far = piece + gap
-        val dark = Path().apply {
-            addPiece(0f, 0f, piece, PieceEdges(0, 1, -1, 0))
-            addPiece(0f, far, piece, PieceEdges(1, -1, 0, 0))
-            addPiece(far, far, piece, PieceEdges(1, 0, 0, 1))
-        }
-        drawPath(dark, ink)
-        drawPath(Path().apply { addPiece(far + away, -away, piece, PieceEdges(0, 0, -1, -1)) }, accent)
     }
 }

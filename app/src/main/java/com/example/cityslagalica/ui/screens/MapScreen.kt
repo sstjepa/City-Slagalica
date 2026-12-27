@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cityslagalica.R
@@ -90,7 +91,8 @@ fun MapScreen(
     viewModel: AppViewModel,
     askLocationPermission: () -> Unit,
     isVisible: Boolean,
-    placesAdded: Int
+    placesAdded: Int,
+    bottomPadding: Dp
 ) {
     val hasPermission by viewModel.hasLocationPermission.collectAsState()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
@@ -121,7 +123,7 @@ fun MapScreen(
     }
 
     if (hasPermission) {
-        PlacesMap(viewModel, isVisible, placesAdded)
+        PlacesMap(viewModel, isVisible, placesAdded, bottomPadding)
     } else {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -142,7 +144,7 @@ fun MapScreen(
 }
 
 @Composable
-private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: Int) {
+private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: Int, bottomPadding: Dp) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -173,6 +175,8 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
     val icons = MaterialTheme.colorScheme.let { colors ->
         remember(colors.primary) { MarkerIcons(context, colors.primary, colors.surface) }
     }
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp // ispod pretrage
+    val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     var cardHeight by remember { mutableIntStateOf(0) }
     BackHandler(enabled = isVisible && selected != null) { selectedId = null }
 
@@ -199,8 +203,8 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = camera,
             contentPadding = PaddingValues(
-                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp,
-                bottom = if (selected == null) 0.dp else with(density) { cardHeight.toDp() }
+                top = topPadding,
+                bottom = bottomPadding + if (selected == null) 0.dp else with(density) { cardHeight.toDp() }
             ),
             properties = remember {
                 MapProperties(
@@ -258,7 +262,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
         if (selected != null) shown = selected
         AnimatedVisibility(
             visible = selected != null,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPadding - 16.dp),
             enter = slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(160)),
             exit = slideOutVertically(tween(180)) { it / 3 } + fadeOut(tween(140))
         ) {
@@ -269,7 +273,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                         .padding(8.dp)
                         .widthIn(max = ContentMaxWidth)
                         .fillMaxWidth()
-                        .heightIn(max = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } * .62f),
+                        .heightIn(max = minOf(windowHeight * .62f, windowHeight - topPadding - bottomPadding)),
                     shape = MaterialTheme.shapes.extraLarge
                 ) {
                     PlaceDetails(
