@@ -1,376 +1,183 @@
 package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.cityslagalica.R
 import com.example.cityslagalica.data.ServerFunction
-import com.example.cityslagalica.util.createCameraImageUri
+import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.FieldRow
+import com.example.cityslagalica.ui.components.Group
+import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.MultilineField
+import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.rememberPhotoPicker
 import com.example.cityslagalica.viewmodel.AppViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPoiScreen(
-    viewModel: AppViewModel,
-    onPoiAdded: () -> Unit = {}
-) {
+fun AddPoiScreen(viewModel: AppViewModel, onPoiAdded: (String) -> Unit) {
     val myLocation by viewModel.myLocation.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    LaunchedEffect(Unit) { viewModel.wakeUp(ServerFunction.ADD_POI) }
-
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
-    var quizQuestion by rememberSaveable { mutableStateOf("") }
-    var quizAnswer by rememberSaveable { mutableStateOf("") }
-    var selectedImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var question by rememberSaveable { mutableStateOf("") }
+    var answer by rememberSaveable { mutableStateOf("") }
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showSuccessDialog by remember { mutableStateOf(false) }
-    var showImageSourceDialog by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val pickPhoto = rememberPhotoPicker(canRemove = photo != null) { photo = it }
 
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        android.util.Log.d("AddPoiScreen", "Gallery selected: $uri")
-        if (uri != null) selectedImageUri = uri
-    }
+    LaunchedEffect(Unit) { viewModel.wakeUp(ServerFunction.ADD_POI) }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        android.util.Log.d("AddPoiScreen", "Camera result: success=$success, tempUri=$tempCameraUri")
-        if (success && tempCameraUri != null) {
-            selectedImageUri = tempCameraUri
-            android.util.Log.d("AddPoiScreen", "Photo captured successfully: $selectedImageUri")
-        } else {
-            android.util.Log.e("AddPoiScreen", "Photo capture failed")
-            tempCameraUri = null
-        }
-    }
+    val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+    val next = sentences.copy(imeAction = ImeAction.Next)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Dodaj novu lokaciju") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.statusBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = ContentMaxWidth)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Icon(Icons.Default.Info, contentDescription = null)
-                    Spacer(Modifier.height(8.dp))
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    Text("Novo mesto", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "Dodajte interesantnu lokaciju na trenutnoj poziciji. Dodajte fotografiju, opis i kreirajte kviz pitanje za druge korisnike!",
-                        style = MaterialTheme.typography.bodyMedium
+                        myLocation?.let { "Biće dodato tamo gde stojite, uz tačnost od ${it.accuracy.toInt()} m" }
+                            ?: "Čeka se GPS signal",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
-
-            myLocation?.let { loc ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Group {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(if (photo == null) 120.dp else 220.dp)
+                            .clickable(role = Role.Button, onClickLabel = "Izaberi fotografiju", onClick = pickPhoto),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Place, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("Trenutna lokacija", style = MaterialTheme.typography.labelSmall)
-                            Text(
-                                "Lat: ${loc.latitude.format(5)}, Lng: ${loc.longitude.format(5)}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                        if (photo != null) {
+                            AsyncImage(photo, "Fotografija mesta", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(painterResource(R.drawable.ic_camera), null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
+                                Text(
+                                    "Dodaj fotografiju",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
-            } ?: run {
-                Text(
-                    "Čeka se GPS signal...",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
 
-            Spacer(Modifier.height(16.dp))
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Naziv lokacije *") },
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Edit, null) },
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("Kategorija (npr. spomenik, muzej, park)") },
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Default.Star, null) },
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Opis lokacije *") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-                minLines = 6,
-                maxLines = 6,
-                textStyle = MaterialTheme.typography.bodyMedium
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                "FOTOGRAFIJA",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
-                onClick = { showImageSourceDialog = true }
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selectedImageUri != null) {
-                        AsyncImage(
-                            model = selectedImageUri,
-                            contentDescription = "Selected image",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text("Dodaj fotografiju")
-                        }
-                    }
+                Group {
+                    FieldRow("Naziv", title, { title = it }, "Fontana na trgu", keyboardOptions = next)
+                    Hairline(Modifier.padding(start = 16.dp))
+                    FieldRow("Kategorija", category, { category = it }, "Spomenik, park", keyboardOptions = next)
+                    Hairline(Modifier.padding(start = 16.dp))
+                    MultilineField("Opis", description, { description = it }, "Šta je ovde zanimljivo", minLines = 3, keyboardOptions = sentences)
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
+                Group {
+                    MultilineField("Pitanje", question, { question = it }, "Koje godine je podignut spomenik", keyboardOptions = sentences)
+                    Hairline(Modifier.padding(start = 16.dp))
+                    FieldRow(
+                        "Odgovor", answer, { answer = it }, "1892",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    )
+                }
 
-            Text(
-                "KVIZ PITANJE",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(8.dp))
+                error?.let {
+                    Text(
+                        it,
+                        Modifier.padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
 
-            OutlinedTextField(
-                value = quizQuestion,
-                onValueChange = { quizQuestion = it },
-                label = { Text("Pitanje za kviz *") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 3,
-                placeholder = { Text("Npr: Kada je ovaj spomenik podignut?") }
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            OutlinedTextField(
-                value = quizAnswer,
-                onValueChange = { quizAnswer = it },
-                label = { Text("Tačan odgovor *") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text("Npr: 1892") }
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            errorMessage?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-            }
-
-            Button(
-                onClick = {
-                    if (myLocation != null) {
+                PrimaryButton(
+                    text = "Dodaj mesto",
+                    onClick = {
+                        val location = myLocation ?: return@PrimaryButton
                         isSubmitting = true
-                        errorMessage = null
+                        error = null
                         viewModel.addPoi(
                             title = title,
                             description = description,
-                            lat = myLocation!!.latitude,
-                            lng = myLocation!!.longitude,
-                            category = category.ifBlank { "opšte" },
-                            question = quizQuestion,
-                            answer = quizAnswer,
-                            imageUri = selectedImageUri,
-                            onResult = { success, error ->
+                            lat = location.latitude,
+                            lng = location.longitude,
+                            category = category,
+                            question = question,
+                            answer = answer,
+                            imageUri = photo,
+                            onResult = { success, message ->
                                 isSubmitting = false
                                 if (success) {
-                                    showSuccessDialog = true
+                                    val added = title.trim()
+                                    title = ""
+                                    description = ""
+                                    category = ""
+                                    question = ""
+                                    answer = ""
+                                    photo = null
+                                    onPoiAdded(added)
                                 } else {
-                                    errorMessage = error
+                                    error = message
                                 }
                             }
                         )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isSubmitting &&
-                        title.isNotBlank() &&
-                        description.isNotBlank() &&
-                        quizQuestion.isNotBlank() &&
-                        quizAnswer.isNotBlank() &&
-                        myLocation != null
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("Dodaj lokaciju")
+                    },
+                    enabled = myLocation != null && listOf(title, description, question, answer).all { it.isNotBlank() },
+                    isLoading = isSubmitting
+                )
+                Text(
+                    "Fotografija i kategorija nisu obavezne. Novo mesto donosi 5 poena.",
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                "* Obavezna polja",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-            )
         }
     }
-
-    if (showImageSourceDialog) {
-        AlertDialog(
-            onDismissRequest = { showImageSourceDialog = false },
-            title = { Text("Izaberite izvor fotografije") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            showImageSourceDialog = false
-                            val uri = createCameraImageUri(context)
-                            tempCameraUri = uri
-                            cameraLauncher.launch(uri)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AccountBox, null, modifier = Modifier.padding(end = 8.dp))
-                        Text("Snimi fotografiju")
-                    }
-                    TextButton(
-                        onClick = {
-                            showImageSourceDialog = false
-                            imagePickerLauncher.launch("image/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.List, null, modifier = Modifier.padding(end = 8.dp))
-                        Text("Izaberi iz galerije")
-                    }
-                    if (selectedImageUri != null) {
-                        TextButton(
-                            onClick = {
-                                showImageSourceDialog = false
-                                selectedImageUri = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Delete, null, modifier = Modifier.padding(end = 8.dp))
-                            Text("Ukloni fotografiju")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showImageSourceDialog = false }) {
-                    Text("Zatvori")
-                }
-            }
-        )
-    }
-
-    if (showSuccessDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showSuccessDialog = false
-                title = ""
-                description = ""
-                category = ""
-                quizQuestion = ""
-                quizAnswer = ""
-                selectedImageUri = null
-                onPoiAdded()
-            },
-            icon = { Icon(Icons.Default.Check, contentDescription = null) },
-            title = { Text("Uspešno dodato!") },
-            text = { Text("Vaša lokacija je dodata na mapu. Osvojili ste 5 poena!") },
-            confirmButton = {
-                Button(onClick = {
-                    showSuccessDialog = false
-                    title = ""
-                    description = ""
-                    category = ""
-                    quizQuestion = ""
-                    quizAnswer = ""
-                    selectedImageUri = null
-                    onPoiAdded()
-                }) {
-                    Text("U redu")
-                }
-            }
-        )
-    }
 }
-
-private fun Double.format(decimals: Int) = "%.${decimals}f".format(this)

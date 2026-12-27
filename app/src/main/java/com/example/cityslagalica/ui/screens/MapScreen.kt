@@ -1,52 +1,90 @@
 package com.example.cityslagalica.ui.screens
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import com.example.cityslagalica.data.PoiEntity
-import com.example.cityslagalica.data.QuizResult
+import com.example.cityslagalica.R
 import com.example.cityslagalica.data.ServerFunction
-import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
+import com.example.cityslagalica.data.UserLocationEntity
+import com.example.cityslagalica.ui.components.CircleButton
+import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.FilterSheet
+import com.example.cityslagalica.ui.components.PlaceDetails
+import com.example.cityslagalica.ui.components.PlaceSearchField
+import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.QuizSheet
+import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
 import com.example.cityslagalica.viewmodel.AppViewModel
+import com.example.cityslagalica.viewmodel.Session
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.*
+import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.maps.android.clustering.ClusterManager
+import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.CameraPositionState
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.GoogleMapComposable
+import com.google.maps.android.compose.MapEffect
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.MapsComposeExperimentalApi
+import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.clustering.Clustering
-import com.google.maps.android.compose.clustering.rememberClusterManager
-import com.google.maps.android.compose.clustering.rememberClusterRenderer
+import com.google.maps.android.compose.currentCameraPositionState
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-// Cluster item za POI
-data class PoiClusterItem(
-    val poi: PoiEntity,
-    val itemPosition: LatLng,
-    val itemTitle: String,
-    val itemSnippet: String
-) : com.google.maps.android.clustering.ClusterItem {
-    override val position: LatLng = itemPosition
-    override val title: String = itemTitle
-    override val snippet: String = itemSnippet
-    override val zIndex: Float = 0f
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
     viewModel: AppViewModel,
@@ -56,28 +94,7 @@ fun MapScreen(
 ) {
     val hasPermission by viewModel.hasLocationPermission.collectAsState()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
-    val myLocation by viewModel.myLocation.collectAsState()
-    val allPois = viewModel.allPois.collectAsState().value.orEmpty()
-    val filteredPois = viewModel.filteredPois.collectAsState().value.orEmpty()
-    val userLocations by viewModel.userLocations.collectAsStateWithLifecycle()
-    val currentUid by viewModel.currentUid.collectAsState()
-    var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
-    var showQuizDialog by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
-    var showFilters by remember { mutableStateOf(false) }
-
-    LaunchedEffect(allPois) {
-        selectedPoi?.let { currentSelectedPoi ->
-            val updatedPoi = allPois.find { it.firestoreId == currentSelectedPoi.firestoreId }
-            if (updatedPoi != null && updatedPoi != currentSelectedPoi) {
-                selectedPoi = updatedPoi
-                android.util.Log.d(
-                    "MapScreen",
-                    "Selected POI updated with new data: ${updatedPoi.answeredBy}"
-                )
-            }
-        }
-    }
 
     LaunchedEffect(hasPermission, hasNotificationPermission, isVisible) {
         if (isVisible && hasPermission && !hasNotificationPermission && !viewModel.notificationPromptShown) {
@@ -89,654 +106,319 @@ fun MapScreen(
     if (showPermissionDialog) {
         AlertDialog(
             onDismissRequest = { showPermissionDialog = false },
-            title = { Text("Dozvola za notifikacije") },
-            text = { Text("Da biste primali obaveštenja kada ste blizu tačaka od interesa, potrebno je da odobrite notifikacije.") },
+            title = { Text("Obaveštenja u blizini mesta") },
+            text = {
+                Text("Telefon će vam javiti kad priđete mestu čije pitanje još niste rešili.", style = MaterialTheme.typography.bodyLarge)
+            },
             confirmButton = {
-                Button(onClick = {
+                TextLink("Uključi", onClick = {
                     showPermissionDialog = false
                     askLocationPermission()
-                }) {
-                    Text("Odobri")
-                }
+                })
             },
-            dismissButton = {
-                TextButton(onClick = { showPermissionDialog = false }) {
-                    Text("Možda kasnije")
-                }
-            }
+            dismissButton = { TextLink("Ne sada", onClick = { showPermissionDialog = false }) }
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        if (!hasPermission) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    "Dozvola za lokaciju je potrebna",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    "Aplikacija koristi vašu lokaciju da prikaže obližnje tačke od interesa",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = askLocationPermission) {
-                    Text("Odobri pristup lokaciji")
-                }
-            }
-        } else {
-            val cameraPositionState = rememberCameraPositionState {
-                position = CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f) // Beograd
-            }
-            var returnToUser by remember { mutableStateOf(true) }
-
-            // Novo mesto je tamo gde je korisnik
-            LaunchedEffect(placesAdded) {
-                if (placesAdded > 0) returnToUser = true
-            }
-
-            // Dok nema GPS signala prikaži poslednju sačuvanu lokaciju
-            LaunchedEffect(Unit) {
-                val (lat, lng) = viewModel.getLastSavedLocation() ?: return@LaunchedEffect
-                if (returnToUser && myLocation == null) {
-                    cameraPositionState.position = CameraPosition.fromLatLngZoom(LatLng(lat, lng), 15f)
-                }
-            }
-
-            LaunchedEffect(returnToUser) {
-                if (!returnToUser) return@LaunchedEffect
-                val loc = snapshotFlow { myLocation }.filterNotNull().first()
-                val target = LatLng(loc.latitude, loc.longitude)
-                try {
-                    if (cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.NO_MOVEMENT_YET) {
-                        // Mapa se tek otvara. Animacija bi krenula sa prikaza celog sveta, a njen kraj se ne bi
-                        // registrovao, pa bi oznake ostale grupisane i van ekrana dok korisnik ne pomeri mapu
-                        cameraPositionState.position = CameraPosition.fromLatLngZoom(target, 17f)
-                    } else {
-                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f), 600)
-                    }
-                } finally {
-                    returnToUser = false // i kad korisnik prekine animaciju pomeranjem mape
-                }
-            }
-
-            // Vrati se na korisnika 20 sekundi pošto prestane da pomera mapu
-            LaunchedEffect(cameraPositionState.isMoving, isVisible) {
-                val movedByUser = cameraPositionState.cameraMoveStartedReason in
-                    setOf(CameraMoveStartedReason.GESTURE, CameraMoveStartedReason.API_ANIMATION)
-                if (isVisible && !cameraPositionState.isMoving && movedByUser) {
-                    delay(20_000)
-                    returnToUser = true
-                }
-            }
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                GoogleMap(
-                    modifier = Modifier.fillMaxSize(),
-                    cameraPositionState = cameraPositionState,
-                    properties = MapProperties(
-                        isMyLocationEnabled = true,
-                        isBuildingEnabled = false
-                    ),
-                    uiSettings = MapUiSettings(
-                        myLocationButtonEnabled = true,
-                        zoomControlsEnabled = true,
-                        mapToolbarEnabled = false,
-                        compassEnabled = false,
-                        indoorLevelPickerEnabled = false,
-                        rotationGesturesEnabled = true,
-                        scrollGesturesEnabled = true,
-                        tiltGesturesEnabled = false,
-                        zoomGesturesEnabled = true
-                    ),
-                    onMapLoaded = {
-                        android.util.Log.d("MapScreen", "Map loaded successfully")
-                    }
-                ) {
-                    // Clustering za POI markere
-                    val clusterItems = remember(filteredPois) {
-                        filteredPois.map { poi ->
-                            PoiClusterItem(
-                                poi = poi,
-                                itemPosition = LatLng(poi.lat, poi.lng),
-                                itemTitle = poi.title,
-                                itemSnippet = poi.description
-                            )
-                        }
-                    }
-
-                    Clustering(
-                        items = clusterItems,
-                        onClusterItemClick = { item ->
-                            selectedPoi = item.poi
-                            true
-                        }
-                    )
-
-                    // Markeri za druge korisnike (plavi) - prikazuj samo aktivne (novije od 5 minuta)
-                    val currentTime = System.currentTimeMillis()
-                    val fiveMinutesAgo = currentTime - (5 * 60 * 1000) // 5 minuta u milisekundama
-
-                    userLocations
-                        .filter { userLoc ->
-                            // Filtriraj: 1) nije trenutni korisnik, 2) novija lokacija od 5 min
-                            (currentUid == null || userLoc.userId != currentUid) &&
-                            userLoc.timestamp >= fiveMinutesAgo
-                        }
-                        .forEach { userLoc ->
-                            // Izračunaj koliko je minuta prošlo
-                            val minutesAgo = ((currentTime - userLoc.timestamp) / 1000 / 60).toInt()
-                            val timeText = if (minutesAgo == 0) "upravo" else "pre $minutesAgo min"
-
-                            key(userLoc.userId) {
-                                Marker(
-                                    state = rememberUpdatedMarkerState(
-                                        position = LatLng(
-                                            userLoc.latitude,
-                                            userLoc.longitude
-                                        )
-                                    ),
-                                    title = "Korisnik: ${userLoc.username}",
-                                    snippet = "Poslednja lokacija: $timeText",
-                                    icon = com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
-                                        com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_AZURE
-                                    ),
-                                    zIndex = 1f
-                                )
-                            }
-                        }
-                }
-
-                selectedPoi?.let { poi ->
-                    Card(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
-                        ) {
-                            if (poi.imageUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = poi.imageUrl,
-                                    contentDescription = "POI fotografija",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(150.dp),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                )
-                                Spacer(Modifier.height(12.dp))
-                            }
-
-                            Text(poi.title, style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(poi.description, style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Kategorija: ${poi.category} • Autor: ${poi.author}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-
-                            myLocation?.let { loc ->
-                                val distance = distanceMeters(
-                                    GeoPoint(loc.latitude, loc.longitude),
-                                    GeoPoint(poi.lat, poi.lng)
-                                )
-                                val hasAlreadyAnswered = currentUid in poi.answeredBy
-
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Udaljenost: ${distance.toInt()}m",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (distance <= QUIZ_UNLOCK_METERS) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                )
-
-                                if (distance <= QUIZ_UNLOCK_METERS) {
-                                    Spacer(Modifier.height(8.dp))
-
-                                    if (hasAlreadyAnswered) {
-                                        Card(
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer
-                                            )
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(16.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                                Spacer(Modifier.width(12.dp))
-                                                Text(
-                                                    "Već ste tačno odgovorili na ovaj kviz!",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        LaunchedEffect(Unit) { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) }
-                                        Button(
-                                            onClick = { showQuizDialog = true },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("Odgovori na kviz")
-                                        }
-                                    }
-                                } else {
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        "Morate biti u blizini (50m) da otključate kviz",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { selectedPoi = null },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Zatvori")
-                            }
-                        }
-                    }
-                }
-
-                if (selectedPoi == null && !showFilters) {
-                    FloatingActionButton(
-                        onClick = { showFilters = true },
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(16.dp)
-                    ) {
-                        Icon(Icons.Default.Search, contentDescription = "Filteri")
-                    }
-                }
-
-                if (showFilters) {
-                    FilterPanel(
-                        viewModel = viewModel,
-                        filteredCount = filteredPois.size,
-                        totalCount = allPois.size,
-                        onDismiss = { showFilters = false },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    )
-                }
-            }
+    if (hasPermission) {
+        PlacesMap(viewModel, isVisible, placesAdded)
+    } else {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Gde se nalazite?", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "Mapa prikazuje mesta oko vas, a pitanje se otključava kad do mesta dođete.",
+                Modifier.padding(top = 8.dp, bottom = 24.dp).widthIn(max = 360.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            PrimaryButton("Dozvoli lokaciju", askLocationPermission, Modifier.widthIn(max = 360.dp))
         }
-    }
-
-    if (showQuizDialog && selectedPoi != null) {
-        QuizDialog(
-            poi = selectedPoi!!,
-            viewModel = viewModel,
-            onDismiss = {
-                showQuizDialog = false
-            }
-        )
     }
 }
 
 @Composable
-fun QuizDialog(
-    poi: PoiEntity,
-    viewModel: AppViewModel,
-    onDismiss: () -> Unit
-) {
-    var userAnswer by rememberSaveable { mutableStateOf("") }
-    var isChecking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<QuizResult?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    val currentUid by viewModel.currentUid.collectAsState()
-    // Dok čekamo odgovor servera, lista može da se osveži pre nego što stigne rezultat
-    val alreadyAnswered = !isChecking && currentUid in poi.answeredBy
+private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: Int) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val myLocation by viewModel.myLocation.collectAsState()
+    val allPois = viewModel.allPois.collectAsState().value.orEmpty()
+    val filteredPois = viewModel.filteredPois.collectAsState().value.orEmpty()
+    val filter by viewModel.filter.collectAsState()
+    val userLocations by viewModel.userLocations.collectAsStateWithLifecycle()
+    val uid by viewModel.currentUid.collectAsState()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Kviz: ${poi.title}") },
-        text = {
-            Column {
-                Text(poi.quizQuestion, style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(16.dp))
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var showQuiz by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
+    val selected = allPois.find { it.firestoreId == selectedId }
 
-                if (result == QuizResult.ALREADY_ANSWERED || (alreadyAnswered && result == null)) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Već ste tačno odgovorili na ovaj kviz!",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                } else if (result == null) {
-                    OutlinedTextField(
-                        value = userAnswer,
-                        onValueChange = { userAnswer = it },
-                        label = { Text("Vaš odgovor") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isChecking
-                    )
-                    if (failed) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Provera nije uspela. Proverite internet i pokušajte ponovo.",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                } else {
-                    Text(
-                        text = if (result == QuizResult.CORRECT) {
-                            "✓ Tačno! Osvojili ste ${poi.scoreValue} poena!"
-                        } else {
-                            "✗ Netačno. Pokušajte ponovo kasnije."
-                        },
-                        color = if (result == QuizResult.CORRECT) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+    val camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(44.8125, 20.4612), 13f) // Beograd
+    }
+    var returnToUser by remember { mutableStateOf(true) }
+    val isLookingAround = selected != null || filter.query.isNotBlank()
+    FollowUser(viewModel, camera, returnToUser, isVisible, isLookingAround) { returnToUser = it }
+
+    // Novo mesto je tamo gde je korisnik
+    LaunchedEffect(placesAdded) {
+        if (placesAdded > 0) returnToUser = true
+    }
+
+    val icons = MaterialTheme.colorScheme.let { colors ->
+        remember(colors.primary) { MarkerIcons(context, colors.primary, colors.surface) }
+    }
+    var cardHeight by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = isVisible && selected != null) { selectedId = null }
+
+    // Kad pretraga ne nađe ništa u vidljivom delu grada, pokaži najbliži rezultat
+    LaunchedEffect(filter, filteredPois) {
+        if (!filter.isActive || filteredPois.isEmpty()) return@LaunchedEffect
+        delay(400) // dok korisnik kuca
+        val visible = camera.projection?.visibleRegion?.latLngBounds ?: return@LaunchedEffect
+        if (filteredPois.any { LatLng(it.lat, it.lng) in visible }) return@LaunchedEffect
+        val center = camera.position.target.let { GeoPoint(it.latitude, it.longitude) }
+        val nearest = filteredPois.minBy { distanceMeters(center, GeoPoint(it.lat, it.lng)) }
+        camera.animate(CameraUpdateFactory.newLatLng(LatLng(nearest.lat, nearest.lng)), 600)
+    }
+
+    // Tek kad se zna visina kartice, zna se i gde je sredina slobodnog dela mape
+    LaunchedEffect(selected?.firestoreId, cardHeight) {
+        if (selected != null && cardHeight > 0) {
+            camera.animate(CameraUpdateFactory.newLatLng(LatLng(selected.lat, selected.lng)), 300)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        GoogleMap(
+            modifier = Modifier.fillMaxSize(),
+            cameraPositionState = camera,
+            contentPadding = PaddingValues(
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp,
+                bottom = if (selected == null) 0.dp else with(density) { cardHeight.toDp() }
+            ),
+            properties = remember {
+                MapProperties(
+                    isMyLocationEnabled = true,
+                    isBuildingEnabled = false,
+                    mapStyleOptions = MapStyleOptions(QUIET_MAP)
+                )
+            },
+            uiSettings = remember {
+                MapUiSettings(
+                    myLocationButtonEnabled = false,
+                    zoomControlsEnabled = false,
+                    mapToolbarEnabled = false,
+                    compassEnabled = false,
+                    indoorLevelPickerEnabled = false,
+                    tiltGesturesEnabled = false
+                )
+            },
+            onMapClick = { selectedId = null }
+        ) {
+            PlaceMarkers(
+                items = remember(filteredPois, uid) { filteredPois.map { PlaceItem(it, isSolved = uid in it.answeredBy) } },
+                icons = icons,
+                onPlaceClick = { selectedId = it.poi.firestoreId },
+                onGroupClick = { position ->
+                    scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(position, camera.position.zoom + 2), 300) }
                 }
-            }
-        },
-        confirmButton = {
-            if (result == null && !alreadyAnswered) {
-                Button(
-                    onClick = {
-                        if (userAnswer.isNotBlank()) {
-                            isChecking = true
-                            viewModel.answerQuiz(
-                                poi.firestoreId,
-                                userAnswer
-                            ) { outcome ->
-                                isChecking = false
-                                failed = outcome == QuizResult.ERROR
-                                if (!failed) result = outcome
-                            }
-                        }
-                    },
-                    enabled = !isChecking && userAnswer.isNotBlank()
+            )
+            PlayerMarkers(userLocations.filter { it.userId != uid }, icons)
+        }
+
+        Row(
+            Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .widthIn(max = ContentMaxWidth)
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PlaceSearchField(
+                filter = filter,
+                onFilterChange = viewModel::updateFilter,
+                onOpenFilters = { showFilters = true },
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.weight(1f)
+            )
+            CircleButton(R.drawable.ic_locate, "Moja lokacija", onClick = {
+                selectedId = null
+                returnToUser = true
+            })
+        }
+
+        // Kartica pamti poslednje mesto dok izlazi sa ekrana
+        var shown by remember { mutableStateOf(selected) }
+        if (selected != null) shown = selected
+        AnimatedVisibility(
+            visible = selected != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(180)) { it / 3 } + fadeOut(tween(140))
+        ) {
+            shown?.let { poi ->
+                Surface(
+                    Modifier
+                        .onSizeChanged { cardHeight = it.height }
+                        .padding(8.dp)
+                        .widthIn(max = ContentMaxWidth)
+                        .fillMaxWidth()
+                        .heightIn(max = with(density) { LocalWindowInfo.current.containerSize.height.toDp() } * .62f),
+                    shape = MaterialTheme.shapes.extraLarge
                 ) {
-                    if (isChecking) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    } else {
-                        Text("Potvrdi")
-                    }
-                }
-            } else {
-                Button(onClick = onDismiss) {
-                    Text("Zatvori")
-                }
-            }
-        },
-        dismissButton = {
-            if (result == null && !alreadyAnswered) {
-                TextButton(onClick = onDismiss) {
-                    Text("Odustani")
+                    PlaceDetails(
+                        poi = poi,
+                        distance = myLocation?.let {
+                            distanceMeters(GeoPoint(it.latitude, it.longitude), GeoPoint(poi.lat, poi.lng))
+                        },
+                        isSolved = uid in poi.answeredBy,
+                        onUnlocked = { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) },
+                        onAnswer = { showQuiz = true },
+                        onClose = { selectedId = null },
+                        modifier = Modifier.padding(16.dp)
+                    )
                 }
             }
         }
+    }
+
+    if (showFilters) PlaceFilters(viewModel, filteredPois.size, onDismiss = { showFilters = false })
+    if (showQuiz && selected != null) {
+        PlaceQuiz(viewModel, selected.firestoreId, onDismiss = { showQuiz = false })
+    }
+}
+
+@Composable
+fun PlaceFilters(viewModel: AppViewModel, resultCount: Int, onDismiss: () -> Unit) {
+    val filter by viewModel.filter.collectAsState()
+    val categories by viewModel.uniqueCategories.collectAsState()
+    val authors by viewModel.uniqueAuthors.collectAsState()
+    FilterSheet(filter, viewModel::updateFilter, categories, authors, resultCount, onDismiss)
+}
+
+@Composable
+fun PlaceQuiz(viewModel: AppViewModel, placeId: String, onDismiss: () -> Unit) {
+    val pois = viewModel.allPois.collectAsState().value.orEmpty()
+    val uid by viewModel.currentUid.collectAsState()
+    val session by viewModel.session.collectAsState()
+    val poi = pois.find { it.firestoreId == placeId } ?: return
+    QuizSheet(
+        poi = poi,
+        // Server je možda već upisao odgovor, a lista još nije stigla
+        solvedCount = pois.count { uid in it.answeredBy || it.firestoreId == placeId },
+        points = (session as? Session.Ready)?.user?.points ?: 0,
+        checkAnswer = { answer, onResult -> viewModel.answerQuiz(placeId, answer, onResult) },
+        onDismiss = onDismiss
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Drži mapu na korisniku: pri otvaranju, na dugme i 20 sekundi pošto prestane da pomera mapu. */
 @Composable
-fun FilterPanel(
+private fun FollowUser(
     viewModel: AppViewModel,
-    filteredCount: Int,
-    totalCount: Int,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    camera: CameraPositionState,
+    returnToUser: Boolean,
+    isVisible: Boolean,
+    isLookingAround: Boolean,
+    onReturnChange: (Boolean) -> Unit
 ) {
-    val filterTitle by viewModel.filterTitle.collectAsState()
-    val filterDescription by viewModel.filterDescription.collectAsState()
-    val filterCategory by viewModel.filterCategory.collectAsState()
-    val filterAuthor by viewModel.filterAuthor.collectAsState()
-    val radiusMeters by viewModel.radiusMeters.collectAsState()
-    val uniqueAuthors by viewModel.uniqueAuthors.collectAsState()
-    val uniqueCategories by viewModel.uniqueCategories.collectAsState()
+    val myLocation by viewModel.myLocation.collectAsState()
+    val shouldReturn by rememberUpdatedState(returnToUser)
 
-    var expandedAuthor by remember { mutableStateOf(false) }
-    var expandedCategory by remember { mutableStateOf(false) }
-    var showAllRadius by remember { mutableStateOf(radiusMeters > 1000.0) }
+    // Dok nema GPS signala prikaži poslednju sačuvanu lokaciju
+    LaunchedEffect(Unit) {
+        val (lat, lng) = viewModel.getLastSavedLocation() ?: return@LaunchedEffect
+        if (shouldReturn && myLocation == null) {
+            camera.position = CameraPosition.fromLatLngZoom(LatLng(lat, lng), 15f)
+        }
+    }
 
-    Card(
-        modifier = modifier,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Pretraživanje i filteri",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Zatvori")
-                }
+    LaunchedEffect(returnToUser) {
+        if (!returnToUser) return@LaunchedEffect
+        val location = snapshotFlow { myLocation }.filterNotNull().first()
+        val target = LatLng(location.latitude, location.longitude)
+        try {
+            if (camera.cameraMoveStartedReason == CameraMoveStartedReason.NO_MOVEMENT_YET) {
+                // Mapa se tek otvara. Animacija bi krenula sa prikaza celog sveta, a njen kraj se ne bi
+                // registrovao, pa bi oznake ostale grupisane i van ekrana dok korisnik ne pomeri mapu
+                camera.position = CameraPosition.fromLatLngZoom(target, 17f)
+            } else {
+                camera.animate(CameraUpdateFactory.newLatLngZoom(target, 17f), 600)
             }
+        } finally {
+            onReturnChange(false) // i kad korisnik prekine animaciju pomeranjem mape
+        }
+    }
 
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                "Prikazano: $filteredCount od $totalCount lokacija",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            OutlinedTextField(
-                value = filterTitle,
-                onValueChange = { viewModel.updateFilterTitle(it) },
-                label = { Text("Pretraži po nazivu") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = filterDescription,
-                onValueChange = { viewModel.updateFilterDescription(it) },
-                label = { Text("Pretraži po opisu") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            ExposedDropdownMenuBox(
-                expanded = expandedCategory,
-                onExpandedChange = { expandedCategory = it }
-            ) {
-                OutlinedTextField(
-                    value = filterCategory,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Filtriraj po kategoriji") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
-                )
-                ExposedDropdownMenu(
-                    expanded = expandedCategory,
-                    onDismissRequest = { expandedCategory = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Sve kategorije") },
-                        onClick = {
-                            viewModel.updateFilterCategory("")
-                            expandedCategory = false
-                        }
-                    )
-                    uniqueCategories.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category) },
-                            onClick = {
-                                viewModel.updateFilterCategory(category)
-                                expandedCategory = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            ExposedDropdownMenuBox(
-                expanded = expandedAuthor,
-                onExpandedChange = { expandedAuthor = it }
-            ) {
-                OutlinedTextField(
-                    value = filterAuthor,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Filtriraj po autoru") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedAuthor) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
-                )
-                ExposedDropdownMenu(
-                    expanded = expandedAuthor,
-                    onDismissRequest = { expandedAuthor = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Svi autori") },
-                        onClick = {
-                            viewModel.updateFilterAuthor("")
-                            expandedAuthor = false
-                        }
-                    )
-                    uniqueAuthors.forEach { author ->
-                        DropdownMenuItem(
-                            text = { Text(author) },
-                            onClick = {
-                                viewModel.updateFilterAuthor(author)
-                                expandedAuthor = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (showAllRadius) "Radijus: Prikaži sve" else "Radijus: ${radiusMeters.toInt()}m",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Prikaži sve", style = MaterialTheme.typography.bodySmall)
-                    Checkbox(
-                        checked = showAllRadius,
-                        onCheckedChange = { checked ->
-                            showAllRadius = checked
-                            if (checked) {
-                                viewModel.updateRadius(10000.0)
-                            } else {
-                                viewModel.updateRadius(500.0)
-                            }
-                        }
-                    )
-                }
-            }
-
-            if (!showAllRadius) {
-                Slider(
-                    value = radiusMeters.toFloat(),
-                    onValueChange = { viewModel.updateRadius(it.toDouble()) },
-                    valueRange = 100f..1000f,
-                    steps = 8,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("100m", style = MaterialTheme.typography.bodySmall)
-                    Text("1000m", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        viewModel.updateFilterTitle("")
-                        viewModel.updateFilterDescription("")
-                        viewModel.updateFilterCategory("")
-                        viewModel.updateFilterAuthor("")
-                        viewModel.updateRadius(10000.0)
-                        showAllRadius = true
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Obriši filtere")
-                }
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Primeni")
-                }
-            }
+    LaunchedEffect(camera.isMoving, isVisible, isLookingAround) {
+        val wasMoved = camera.cameraMoveStartedReason in
+            setOf(CameraMoveStartedReason.GESTURE, CameraMoveStartedReason.API_ANIMATION)
+        if (isVisible && !isLookingAround && !camera.isMoving && wasMoved) {
+            delay(20_000)
+            onReturnChange(true)
         }
     }
 }
+
+@OptIn(MapsComposeExperimentalApi::class)
+@Composable
+@GoogleMapComposable
+private fun PlaceMarkers(
+    items: List<PlaceItem>,
+    icons: MarkerIcons,
+    onPlaceClick: (PlaceItem) -> Unit,
+    onGroupClick: (LatLng) -> Unit
+) {
+    val context = LocalContext.current
+    val currentOnPlaceClick by rememberUpdatedState(onPlaceClick)
+    val currentOnGroupClick by rememberUpdatedState(onGroupClick)
+    var manager by remember { mutableStateOf<ClusterManager<PlaceItem>?>(null) }
+    MapEffect(icons) { map ->
+        manager = ClusterManager<PlaceItem>(context, map).apply {
+            renderer = PlaceRenderer(context, map, this, icons)
+            setOnClusterItemClickListener { currentOnPlaceClick(it); true }
+            setOnClusterClickListener { currentOnGroupClick(it.position); true }
+        }
+    }
+    manager?.let { Clustering(items = items, clusterManager = it) }
+
+    // Prvi skok kamere na korisnika biblioteka ne primeti, pa bi grupe ostale izračunate za pogrešan zum
+    val camera = currentCameraPositionState
+    LaunchedEffect(manager) {
+        snapshotFlow { camera.isMoving to camera.position.zoom }.collect { (isMoving, _) ->
+            if (!isMoving) manager?.onCameraIdle()
+        }
+    }
+}
+
+@Composable
+@GoogleMapComposable
+private fun PlayerMarkers(players: List<UserLocationEntity>, icons: MarkerIcons) {
+    val now = System.currentTimeMillis()
+    players.filter { now - it.timestamp < 5 * 60 * 1000 }.forEach { player ->
+        key(player.userId) {
+            val minutes = (now - player.timestamp) / 60_000
+            Marker(
+                state = rememberUpdatedMarkerState(position = LatLng(player.latitude, player.longitude)),
+                contentDescription = "Igrač ${player.username}",
+                title = player.username,
+                snippet = if (minutes == 0L) "Ovde je sada" else "Ovde pre $minutes min",
+                icon = icons.player(player.username),
+                anchor = Offset(.5f, .5f),
+                zIndex = 1f
+            )
+        }
+    }
+}
+
+// Bez prodavnica i stajališta, da se mesta iz igre odmah vide
+private const val QUIET_MAP = """[
+  {"featureType": "poi.business", "stylers": [{"visibility": "off"}]},
+  {"featureType": "transit", "elementType": "labels.icon", "stylers": [{"visibility": "off"}]}
+]"""

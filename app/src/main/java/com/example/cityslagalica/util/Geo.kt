@@ -1,5 +1,6 @@
 package com.example.cityslagalica.util
 
+import java.util.Locale
 import kotlin.math.*
 
 data class GeoPoint(val lat: Double, val lng: Double)
@@ -19,6 +20,11 @@ fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
 
 fun withinRadius(center: GeoPoint, point: GeoPoint, radiusMeters: Double): Boolean =
     distanceMeters(center, point) <= radiusMeters
+
+/** "34 m" ili "1,3 km". */
+fun formatDistance(meters: Double): String =
+    if (meters < 1000) "${meters.toInt()} m"
+    else String.format(Locale.forLanguageTag("sr-Latn"), if (meters < 100_000) "%.1f km" else "%.0f km", meters / 1000)
 
 const val QUIZ_UNLOCK_METERS = 50.0
 private const val NOTIFY_METERS = 100.0

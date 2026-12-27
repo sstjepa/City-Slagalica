@@ -7,8 +7,7 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
 ### ✅ Implementirano
 
 1. **Firebase Authentication**
-   - Registracija korisnika sa email/password
-   - Prijava na sistem
+   - Registracija i prijava preko Google naloga ili sa email/password
    - Reset lozinke kroz email
    - Automatsko čuvanje stanja prijave
 
@@ -22,7 +21,7 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
 3. **Google Maps Integracija**
    - Prikaz trenutne lokacije korisnika
    - Markeri za sve POI-eve
-   - Pretraga i filteri: naziv, opis, kategorija, autor i udaljenost (100 do 1000m)
+   - Pretraga po nazivu i opisu, filteri: kategorija, autor i udaljenost (100 do 1000m)
    - Lokacije drugih igrača koji su uključili deljenje
    - Info kartice za svaku lokaciju
 
@@ -39,11 +38,11 @@ Mobilna aplikacija koja gamifikuje istraživanje grada kroz interaktivne tačke 
 
 6. **Rang Lista**
    - Prvih 20 korisnika po poenima
-   - Highlighting trenutnog korisnika
-   - Medalje za prva tri mesta (🥇🥈🥉)
+   - Istaknut trenutni korisnik
 
 7. **Korisnički Profil**
    - Izmena imena, telefona i fotografije
+   - Slagalica od fotografija rešenih mesta
    - Statistika korisnika (poeni, dodate lokacije, tačni odgovori)
    - Prekidač za deljenje lokacije sa drugim igračima
 
@@ -61,7 +60,7 @@ app/src/main/java/com/example/cityslagalica/
 ├── data/            # Firestore, Storage, funkcije i DataStore
 ├── location/        # GPS praćenje
 ├── notification/    # Obaveštenja o mestima u blizini
-├── ui/              # Navigacija, ekrani i tema
+├── ui/              # Navigacija, ekrani, zajednički delovi (components) i tema
 ├── util/            # Udaljenost, filteri, pravila, fotografije
 ├── viewmodel/       # AppViewModel
 ├── worker/          # Periodična provera okoline
@@ -85,7 +84,7 @@ cd City-Slagalica
 
 1. Idi na [Firebase Console](https://console.firebase.google.com/)
 2. Firebase Authentication je već konfigurisan u `google-services.json`
-3. Omogući Email/Password authentication u Firebase Console
+3. Omogući Email/Password i Google authentication u Firebase Console
 4. Pusti pravila i funkcije: [docs/BACKEND.md](docs/BACKEND.md)
 
 ### 3. Dodaj Google Maps API Key
@@ -124,7 +123,7 @@ cd functions && npm test         # pravila, funkcije i prenos podataka
 ## 🗺️ Kako Funkcioniše
 
 1. **Registracija/Prijava**
-   - Korisnik se registruje sa email-om i lozinkom
+   - Korisnik se registruje preko Google naloga ili sa email-om i lozinkom
    - Bira korisničko ime koje će biti vidljivo na rang listi
 
 2. **Istraživanje Mape**
@@ -146,7 +145,6 @@ cd functions && npm test         # pravila, funkcije i prenos podataka
 
 5. **Rang Lista**
    - Prvih 20 korisnika po broju poena
-   - Top 3 korisnika dobijaju medalje
 
 ## 🔧 Tehnologije
 

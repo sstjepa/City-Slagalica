@@ -29,9 +29,7 @@ android {
         versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables { useSupportLibrary = true }
-
-        manifestPlaceholders["MAPS_API_KEY"] = secret("MAPS_API_KEY")
+                manifestPlaceholders["MAPS_API_KEY"] = secret("MAPS_API_KEY")
     }
 
     buildTypes {
@@ -74,7 +72,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.material.icons.core)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 
@@ -84,9 +81,6 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
 
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
-
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
@@ -115,6 +109,9 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.googleid)
+
+    // Lint checks the compile classpath, where Google libraries bring a version older than the one in the app
+    constraints { implementation(libs.androidx.fragment) }
 
     // Coil for image loading
     implementation(libs.coil.compose)

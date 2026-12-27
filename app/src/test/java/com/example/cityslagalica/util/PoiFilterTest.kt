@@ -18,9 +18,9 @@ class PoiFilterTest {
     fun `empty filter shows every place`() = assertEquals(listOf("Fontana", "Garaža", "Muzej"), titles(PoiFilter()))
 
     @Test
-    fun `title and description match a part of the text in any case`() {
-        assertEquals(listOf("Garaža"), titles(PoiFilter(title = " GARAŽ ")))
-        assertEquals(listOf("Fontana"), titles(PoiFilter(description = "park")))
+    fun `search matches a part of the title or description in any case`() {
+        assertEquals(listOf("Garaža"), titles(PoiFilter(query = " GARAŽ ")))
+        assertEquals(listOf("Fontana"), titles(PoiFilter(query = "park")))
     }
 
     @Test

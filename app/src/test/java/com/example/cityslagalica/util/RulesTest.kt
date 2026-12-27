@@ -64,4 +64,11 @@ class RulesTest {
         assertEquals(emptySet<String>(), left)
         assertEquals("a new visit counts again", setOf("a"), updateNotified(left, mapOf("a" to 99.0)))
     }
+
+    @Test
+    fun `distance is shown in meters up to a kilometer`() {
+        assertEquals("34 m", formatDistance(34.9))
+        assertEquals("1,3 km", formatDistance(1290.0))
+        assertEquals("250 km", formatDistance(250_200.0))
+    }
 }

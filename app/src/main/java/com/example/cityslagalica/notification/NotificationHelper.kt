@@ -14,17 +14,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import com.example.cityslagalica.MainActivity
+import com.example.cityslagalica.R
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
 import com.example.cityslagalica.util.distanceMeters
+import com.example.cityslagalica.util.formatDistance
 import com.example.cityslagalica.util.updateNotified
 
 object NotificationHelper {
     private const val CHANNEL_ID = "poi_proximity_channel"
     private const val NOTIFIED_POIS_KEY = "notified_pois"
-    private const val CHANNEL_NAME = "Obližnje tačke"
-    private const val CHANNEL_DESCRIPTION = "Notifikacije kada ste blizu tačaka od interesa"
+    private const val CHANNEL_NAME = "Mesta u blizini"
+    private const val CHANNEL_DESCRIPTION = "Javlja kad ste blizu mesta čije pitanje još niste rešili"
 
     fun createNotificationChannel(context: Context) {
         val importance = NotificationManager.IMPORTANCE_HIGH
@@ -69,17 +71,13 @@ object NotificationHelper {
             PendingIntent.FLAG_IMMUTABLE
         )
 
-        val distance = meters.toInt()
-        val hint = if (meters <= QUIZ_UNLOCK_METERS) "Kliknite da otvorite kviz i osvojite poene!"
-        else "Priđite na ${QUIZ_UNLOCK_METERS.toInt()}m da otključate kviz."
+        val text = if (meters <= QUIZ_UNLOCK_METERS) "Stigli ste, odgovorite na pitanje"
+        else "Još ${formatDistance(meters - QUIZ_UNLOCK_METERS)} do pitanja"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_map)
-            .setContentTitle("🎯 Blizu ste tačke!")
-            .setContentText("$poiTitle je samo ${distance}m daleko!")
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText("Tačka '$poiTitle' je na samo ${distance}m od vas. $hint")
-            )
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.accent))
+            .setContentTitle(poiTitle)
+            .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)

@@ -1,545 +1,290 @@
 package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.cityslagalica.BuildConfig
 import com.example.cityslagalica.data.PrivateProfile
-import com.example.cityslagalica.util.createCameraImageUri
+import com.example.cityslagalica.ui.components.AccentSwitch
+import com.example.cityslagalica.ui.components.Avatar
+import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.FieldRow
+import com.example.cityslagalica.ui.components.Group
+import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.PuzzleBoard
+import com.example.cityslagalica.ui.components.TextLink
+import com.example.cityslagalica.ui.components.rememberPhotoPicker
+import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.viewmodel.AppViewModel
 import com.example.cityslagalica.viewmodel.Session
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(viewModel: AppViewModel) {
     val session by viewModel.session.collectAsState()
-    val user = (session as? Session.Ready)?.user ?: return
-    val privateProfile by viewModel.privateProfile.collectAsState()
+    val user = (session as? Session.Ready)?.user
+    val details by viewModel.privateProfile.collectAsState()
+    val pois by viewModel.allPois.collectAsState()
+    val leaderboard by viewModel.leaderboard.collectAsState()
     val shareLocation by viewModel.shareLocation.collectAsState()
-    var showLogoutDialog by remember { mutableStateOf(false) }
-    var showEditDialog by rememberSaveable { mutableStateOf(false) }
+    var showSignOut by remember { mutableStateOf(false) }
+    var showEdit by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Profil") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    IconButton(onClick = { showEditDialog = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Izmeni profil")
-                    }
-                    IconButton(onClick = { showLogoutDialog = true }) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = "Odjavi se")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        if (user == null) return@Surface
+        Box(Modifier.statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = ContentMaxWidth)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (user.photoUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = user.photoUrl,
-                            contentDescription = "User photo",
-                            modifier = Modifier
-                                .size(100.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(100.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = user.username,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-
-                    privateProfile?.let { details ->
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${details.firstName} ${details.lastName}".trim(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        if (details.phoneNumber.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Phone,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = details.phoneNumber,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Star,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "${user.points} poena",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                "STATISTIKA",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-
-            StatCard(
-                icon = Icons.Default.Place,
-                title = "Dodato lokacija",
-                value = "${user.poisAdded}",
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            StatCard(
-                icon = Icons.Default.Check,
-                title = "Tačnih odgovora",
-                value = "${user.quizzesCompleted}",
-                color = MaterialTheme.colorScheme.tertiary
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                "PRIVATNOST",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier
-                        .toggleable(
-                            value = shareLocation,
-                            role = Role.Switch,
-                            onValueChange = viewModel::setShareLocation
-                        )
-                        .padding(16.dp),
+                    Modifier.padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Deli moju lokaciju", style = MaterialTheme.typography.titleSmall)
+                    Avatar(user.photoUrl, user.username, 60.dp)
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "Dok koristite aplikaciju, drugi igrači na mapi vide gde ste i vaše korisničko ime.",
-                            style = MaterialTheme.typography.bodySmall
+                            user.username,
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val rank = leaderboard.orEmpty().indexOfFirst { it.uid == user.uid } + 1
+                        val name = details?.run { "$firstName $lastName".trim() }.orEmpty()
+                        Text(
+                            listOfNotNull(name.takeIf { it.isNotEmpty() }, "$rank. na rang listi".takeIf { rank > 0 }).joinToString(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Switch(checked = shareLocation, onCheckedChange = null)
+                    TextLink("Izmeni", onClick = { showEdit = true })
                 }
-            }
 
-            Spacer(Modifier.height(24.dp))
+                val places = pois.orEmpty()
+                if (places.isNotEmpty()) Group {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("Vaša slagalica", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "${places.count { user.uid in it.answeredBy }} od ${places.size} mesta",
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    PuzzleBoard(places, user.uid, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+                }
 
-            Text(
-                "O APLIKACIJI",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
+                Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Stat(user.points, "poena", Modifier.weight(1f))
+                    Stat(user.quizzesCompleted, "tačnih odgovora", Modifier.weight(1f))
+                    Stat(user.poisAdded, "dodatih mesta", Modifier.weight(1f))
+                }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        "Kako funkcionišu poeni?",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "• +5 poena za dodavanje nove lokacije\n" +
-                        "• +10 poena za tačan odgovor na kviz\n" +
-                        "• Bodovi se automatski dodaju na rang listu",
-                        style = MaterialTheme.typography.bodySmall
+                Group {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(shareLocation, role = Role.Switch, onValueChange = viewModel::setShareLocation)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Deli moju lokaciju", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Dok koristite aplikaciju, drugi igrači na mapi vide gde ste i vaše korisničko ime",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        AccentSwitch(shareLocation)
+                    }
+                }
+
+                Group {
+                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5 poena, a tačan odgovor 10. Rang lista se menja odmah.")
+                    Hairline(Modifier.padding(start = 16.dp))
+                    Info(
+                        "Pravila",
+                        "Pitanje mora da ima tačan odgovor koji se vidi ili sazna na licu mesta. " +
+                            "Dodajte mesta vredna posete i poštujte druge igrače."
                     )
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        "Pravila korišćenja",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "• Budite pošteni pri kreiranju kviz pitanja\n" +
-                        "• Dodajte kvalitetan sadržaj\n" +
-                        "• Poštujte druge korisnike\n" +
-                        "• Delite zanimljive lokacije",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                Group {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { showSignOut = true }
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text("Odjavi se", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(24.dp))
-
-            OutlinedButton(
-                onClick = { showLogoutDialog = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
+                Text(
+                    "Verzija ${BuildConfig.VERSION_NAME}",
+                    Modifier.padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            ) {
-                Icon(Icons.Default.ExitToApp, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Odjavi se")
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                "Verzija ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-            )
         }
     }
 
-    privateProfile?.takeIf { showEditDialog }?.let { details ->
-        EditProfileDialog(
-            viewModel = viewModel,
-            photoUrl = user.photoUrl,
-            details = details,
-            onDismiss = { showEditDialog = false }
-        )
+    details?.takeIf { showEdit && user != null }?.let {
+        EditProfileSheet(viewModel, user!!.photoUrl, user.username, it, onDismiss = { showEdit = false })
     }
 
-    if (showLogoutDialog) {
+    if (showSignOut) {
         AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null) },
+            onDismissRequest = { showSignOut = false },
             title = { Text("Odjava") },
-            text = { Text("Da li ste sigurni da želite da se odjavite?") },
+            text = { Text("Poeni i rešena mesta ostaju sačuvani na vašem nalogu.", style = MaterialTheme.typography.bodyLarge) },
             confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.signOut()
-                        showLogoutDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text("Odjavi se")
-                }
+                TextLink("Odjavi se", onClick = {
+                    showSignOut = false
+                    viewModel.signOut()
+                })
             },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("Otkaži")
-                }
-            }
+            dismissButton = { TextLink("Otkaži", onClick = { showSignOut = false }) }
         )
     }
 }
 
 @Composable
-fun EditProfileDialog(
+private fun Stat(value: Int, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text("$value", style = MaterialTheme.typography.headlineMedium.tabular())
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Info(title: String, text: String) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditProfileSheet(
     viewModel: AppViewModel,
     photoUrl: String,
+    username: String,
     details: PrivateProfile,
     onDismiss: () -> Unit
 ) {
     var firstName by rememberSaveable { mutableStateOf(details.firstName) }
     var lastName by rememberSaveable { mutableStateOf(details.lastName) }
     var phoneNumber by rememberSaveable { mutableStateOf(details.phoneNumber) }
-    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var tempCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var showPhotoOptions by remember { mutableStateOf(false) }
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val pickPhoto = rememberPhotoPicker(canRemove = photo != null) { photo = it }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success && tempCameraUri != null) {
-            photoUri = tempCameraUri
-        } else {
-            tempCameraUri = null
-        }
-    }
-
-
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) photoUri = uri
-    }
-
-    AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
-        title = { Text("Izmeni profil") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Text("Izmena profila", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineMedium)
+            Row(
+                Modifier.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Card(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .align(Alignment.CenterHorizontally),
-                    onClick = { showPhotoOptions = true }
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val displayPhotoUri = photoUri ?: photoUrl.takeIf { it.isNotEmpty() }
-                        if (displayPhotoUri != null) {
-                            AsyncImage(
-                                model = displayPhotoUri,
-                                contentDescription = "User photo",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Icon(
-                                Icons.Default.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.outline
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = firstName,
-                        onValueChange = { firstName = it },
-                        label = { Text("Ime") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        leadingIcon = { Icon(Icons.Default.Person, null) }
-                    )
-                    OutlinedTextField(
-                        value = lastName,
-                        onValueChange = { lastName = it },
-                        label = { Text("Prezime") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        leadingIcon = { Icon(Icons.Default.Person, null) }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = phoneNumber,
-                    onValueChange = { phoneNumber = it },
-                    label = { Text("Broj telefona (neobavezno)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    leadingIcon = { Icon(Icons.Default.Phone, null) }
-                )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                Avatar(photo?.toString() ?: photoUrl, username, 60.dp)
+                TextLink("Promeni fotografiju", pickPhoto)
             }
-        },
-        confirmButton = {
-            Button(
+            Group {
+                val next = KeyboardOptions(imeAction = ImeAction.Next)
+                FieldRow("Ime", firstName, { firstName = it }, keyboardOptions = next)
+                Hairline(Modifier.padding(start = 16.dp))
+                FieldRow("Prezime", lastName, { lastName = it }, keyboardOptions = next)
+                Hairline(Modifier.padding(start = 16.dp))
+                FieldRow(
+                    "Telefon", phoneNumber, { phoneNumber = it }, "Neobavezno",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done)
+                )
+            }
+            Text(
+                "Ime, prezime i telefon vidite samo vi",
+                Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            error?.let {
+                Text(it, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            PrimaryButton(
+                "Sačuvaj",
                 onClick = {
-                    when {
-                        firstName.isBlank() -> errorMessage = "Unesite ime"
-                        else -> {
-                            isLoading = true
-                            errorMessage = null
-                            viewModel.updateProfile(
-                                PrivateProfile(firstName, lastName, phoneNumber),
-                                photoUri
-                            ) { success, error ->
-                                isLoading = false
-                                if (success) {
-                                    onDismiss()
-                                } else {
-                                    errorMessage = error
-                                }
-                            }
-                        }
+                    isSaving = true
+                    error = null
+                    viewModel.updateProfile(
+                        PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim()), photo
+                    ) { success, message ->
+                        isSaving = false
+                        if (success) onDismiss() else error = message
                     }
                 },
-                enabled = !isLoading
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text("Sačuvaj")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isLoading
-            ) {
-                Text("Otkaži")
-            }
-        }
-    )
-
-    if (showPhotoOptions) {
-        AlertDialog(
-            onDismissRequest = { showPhotoOptions = false },
-            title = { Text("Izaberite fotografiju") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            val uri = createCameraImageUri(context)
-                            tempCameraUri = uri
-                            cameraLauncher.launch(uri)
-                            showPhotoOptions = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AccountBox, null, modifier = Modifier.padding(end = 8.dp))
-                        Text("Snimi fotografiju")
-                    }
-                    TextButton(
-                        onClick = {
-                            galleryLauncher.launch("image/*")
-                            showPhotoOptions = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.List, null, modifier = Modifier.padding(end = 8.dp))
-                        Text("Izaberi iz galerije")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPhotoOptions = false }) {
-                    Text("Zatvori")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun StatCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    value: String,
-    color: androidx.compose.ui.graphics.Color
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(40.dp)
+                enabled = firstName.isNotBlank(),
+                isLoading = isSaving
             )
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Text(
-                    value,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = color
-                )
-            }
         }
     }
 }

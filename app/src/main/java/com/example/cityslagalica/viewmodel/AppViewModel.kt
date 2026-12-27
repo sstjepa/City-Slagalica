@@ -22,7 +22,12 @@ import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.PoiFilter
 import com.example.cityslagalica.worker.LocationTrackingWorker
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
@@ -100,21 +105,12 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val _myLocation = MutableStateFlow<Location?>(null)
     val myLocation: StateFlow<Location?> = _myLocation.asStateFlow()
 
-    // Filters
-    private val _radiusMeters = MutableStateFlow(10000.0) // Povećano sa 1000m na 10km za bolju vidljivost u drugim gradovima
-    val radiusMeters: StateFlow<Double> = _radiusMeters.asStateFlow()
+    private val _filter = MutableStateFlow(PoiFilter())
+    val filter: StateFlow<PoiFilter> = _filter.asStateFlow()
 
-    private val _filterAuthor = MutableStateFlow("")
-    val filterAuthor: StateFlow<String> = _filterAuthor.asStateFlow()
-
-    private val _filterCategory = MutableStateFlow("")
-    val filterCategory: StateFlow<String> = _filterCategory.asStateFlow()
-
-    private val _filterTitle = MutableStateFlow("")
-    val filterTitle: StateFlow<String> = _filterTitle.asStateFlow()
-
-    private val _filterDescription = MutableStateFlow("")
-    val filterDescription: StateFlow<String> = _filterDescription.asStateFlow()
+    fun updateFilter(filter: PoiFilter) {
+        _filter.value = filter
+    }
 
     private var locationJob: Job? = null
     private var proximityJob: Job? = null
@@ -159,10 +155,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    private val poiFilter: Flow<PoiFilter> =
-        combine(filterTitle, filterDescription, filterCategory, filterAuthor, radiusMeters, ::PoiFilter)
-
-    val filteredPois: StateFlow<List<PoiEntity>?> = combine(allPois, myLocation, poiFilter) { pois, location, filter ->
+    val filteredPois: StateFlow<List<PoiEntity>?> = combine(allPois, myLocation, filter) { pois, location, filter ->
         pois?.let { filter.apply(it, location?.let { GeoPoint(it.latitude, it.longitude) }) }
     }
         .distinctUntilChanged() // Ne emituj ako se lista nije promenila
@@ -249,7 +242,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error signing in", e)
-                onResult(false, e.message ?: "Greška pri prijavljivanju")
+                onResult(false, errorText(e, "Prijava nije uspela. Pokušajte ponovo."))
             }
         }
     }
@@ -295,7 +288,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error signing up", e)
-                onResult(false, e.message ?: "Greška pri registraciji")
+                onResult(false, errorText(e, "Nalog nije napravljen. Pokušajte ponovo."))
                 return@launch
             }
             createProfile(username, details, photoUri, onResult)
@@ -335,9 +328,15 @@ class AppViewModel(private val context: Context) : ViewModel() {
             ?: throw IllegalStateException("Profil se ne učitava. Proverite internet i pokušajte ponovo.")
     }
 
-    // Funkcije na serveru vraćaju poruku za korisnika samo uz ove greške
     private fun errorText(e: Exception, fallback: String): String = when {
+        e is FirebaseNetworkException -> "Nema interneta. Proverite vezu i pokušajte ponovo."
+        e is FirebaseTooManyRequestsException -> "Previše pokušaja. Sačekajte malo, pa probajte ponovo."
+        e is FirebaseAuthUserCollisionException -> "Nalog sa ovim emailom već postoji. Prijavite se."
+        e is FirebaseAuthInvalidUserException -> "Email ili lozinka nisu tačni"
+        e is FirebaseAuthInvalidCredentialsException ->
+            if (e.errorCode == "ERROR_INVALID_EMAIL") "Email adresa nije ispravna" else "Email ili lozinka nisu tačni"
         e is IllegalStateException -> e.message
+        // Funkcije na serveru vraćaju poruku za korisnika samo uz ove greške
         e is FirebaseFunctionsException && e.code in listOf(
             FirebaseFunctionsException.Code.ALREADY_EXISTS,
             FirebaseFunctionsException.Code.INVALID_ARGUMENT
@@ -370,18 +369,16 @@ class AppViewModel(private val context: Context) : ViewModel() {
     }
 
     fun resetPassword(email: String, onResult: (Boolean, String?) -> Unit) {
-        try {
-            auth.sendPasswordResetEmail(email)
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        onResult(true, null)
-                    } else {
-                        onResult(false, task.exception?.message ?: "Greška pri slanju emaila")
-                    }
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error resetting password", e)
-            onResult(false, e.message ?: "Greška pri slanju emaila")
+        viewModelScope.launch {
+            try {
+                auth.sendPasswordResetEmail(email).await()
+                onResult(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error resetting password", e)
+                onResult(false, errorText(e, "Email nije poslat. Pokušajte ponovo."))
+            }
         }
     }
 
@@ -480,12 +477,6 @@ class AppViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    // Filter methods
-    fun updateRadius(radius: Double) { _radiusMeters.value = radius }
-    fun updateFilterAuthor(author: String) { _filterAuthor.value = author }
-    fun updateFilterCategory(category: String) { _filterCategory.value = category }
-    fun updateFilterTitle(title: String) { _filterTitle.value = title }
-    fun updateFilterDescription(description: String) { _filterDescription.value = description }
     // POI methods
     fun addPoi(
         title: String,
@@ -523,7 +514,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 onResult(true, null)
             } catch (e: Exception) {
                 Log.e(TAG, "Error adding POI", e)
-                onResult(false, errorText(e, "Lokacija nije dodata. Proverite internet i pokušajte ponovo."))
+                onResult(false, errorText(e, "Mesto nije dodato. Proverite internet i pokušajte ponovo."))
             }
         }
     }
@@ -547,7 +538,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 onResult(true, null)
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating profile", e)
-                onResult(false, "Greška pri ažuriranju profila")
+                onResult(false, "Izmene nisu sačuvane. Proverite internet i pokušajte ponovo.")
             }
         }
     }
