@@ -19,3 +19,8 @@ secrets.properties
 *.jks
 *.keystore
 *service-account*.json
+
+# Firebase
+node_modules
+*-debug.log
+migration-backup-*.json
