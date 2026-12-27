@@ -44,6 +44,7 @@ fun AppNavHost(
     } else {
         // Main app with bottom navigation
         Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0), // each screen handles the status bar itself
             bottomBar = {
                 NavigationBar {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -71,7 +72,9 @@ fun AppNavHost(
             NavHost(
                 navController = navController,
                 startDestination = Screen.Map.route,
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 composable(Screen.Map.route) {
                     MapScreen(viewModel = viewModel, askLocationPermission = askLocationPermission)

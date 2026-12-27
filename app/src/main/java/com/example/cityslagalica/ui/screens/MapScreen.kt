@@ -31,10 +31,10 @@ data class PoiClusterItem(
     val itemTitle: String,
     val itemSnippet: String
 ) : com.google.maps.android.clustering.ClusterItem {
-    override fun getPosition(): LatLng = itemPosition
-    override fun getTitle(): String = itemTitle
-    override fun getSnippet(): String = itemSnippet
-    override fun getZIndex(): Float = 0f
+    override val position: LatLng = itemPosition
+    override val title: String = itemTitle
+    override val snippet: String = itemSnippet
+    override val zIndex: Float = 0f
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,7 +120,7 @@ fun MapScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         if (!hasPermission) {
             Column(
                 modifier = Modifier
@@ -667,7 +667,7 @@ fun FilterPanel(
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor(),
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
                 )
                 ExposedDropdownMenu(
@@ -707,7 +707,7 @@ fun FilterPanel(
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedAuthor) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .menuAnchor(),
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
                 )
                 ExposedDropdownMenu(
