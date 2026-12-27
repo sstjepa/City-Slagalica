@@ -143,11 +143,15 @@ fun MapScreen(
             LaunchedEffect(returnToUser) {
                 if (!returnToUser) return@LaunchedEffect
                 val loc = snapshotFlow { myLocation }.filterNotNull().first()
+                val target = LatLng(loc.latitude, loc.longitude)
                 try {
-                    cameraPositionState.animate(
-                        update = CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 17f),
-                        durationMs = 1500
-                    )
+                    if (cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.NO_MOVEMENT_YET) {
+                        // Mapa se tek otvara. Animacija bi krenula sa prikaza celog sveta, a njen kraj se ne bi
+                        // registrovao, pa bi oznake ostale grupisane i van ekrana dok korisnik ne pomeri mapu
+                        cameraPositionState.position = CameraPosition.fromLatLngZoom(target, 17f)
+                    } else {
+                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f), 1500)
+                    }
                 } finally {
                     returnToUser = false // i kad korisnik prekine animaciju pomeranjem mape
                 }
