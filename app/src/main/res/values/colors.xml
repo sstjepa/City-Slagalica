@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Iste vrednosti kao u ui/theme/Theme.kt -->
-    <color name="accent">#0066CC</color>
+    <color name="accent">#5B2488</color>
     <color name="background">#F5F5F7</color>
 </resources>

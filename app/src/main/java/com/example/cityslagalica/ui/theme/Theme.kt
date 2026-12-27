@@ -31,11 +31,11 @@ import com.example.cityslagalica.R
  *   primaryContainer popunjena dugmad (u tamnoj temi malo tamnija, da beli tekst ostane čitljiv)
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0066CC),
+    primary = Color(0xFF5B2488),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF0066CC),
+    primaryContainer = Color(0xFF5B2488),
     onPrimaryContainer = Color.White,
-    secondaryContainer = Color(0xFFE3EEF9),
+    secondaryContainer = Color(0xFFF0E9F6),
     onSecondaryContainer = Color(0xFF1D1D1F),
     background = Color(0xFFF5F5F7),
     onBackground = Color(0xFF1D1D1F),
@@ -58,11 +58,11 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF2997FF),
+    primary = Color(0xFFBE94EA),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF0071E3),
+    primaryContainer = Color(0xFF7A3DB3),
     onPrimaryContainer = Color.White,
-    secondaryContainer = Color(0xFF14283D),
+    secondaryContainer = Color(0xFF2B1C3A),
     onSecondaryContainer = Color(0xFFF5F5F7),
     background = Color.Black,
     onBackground = Color(0xFFF5F5F7),
