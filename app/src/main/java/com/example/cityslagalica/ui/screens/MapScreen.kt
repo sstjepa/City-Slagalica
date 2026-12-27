@@ -270,7 +270,11 @@ fun MapScreen(
                             .fillMaxWidth()
                             .padding(16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp)
+                        ) {
                             if (poi.imageUrl.isNotBlank()) {
                                 androidx.compose.foundation.Image(
                                     painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
