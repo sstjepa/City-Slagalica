@@ -7,6 +7,7 @@ const path = require("node:path");
 const { initializeApp: initAdmin } = require("firebase-admin/app");
 const { getAuth: adminAuth } = require("firebase-admin/auth");
 const { getFirestore: adminFirestore } = require("firebase-admin/firestore");
+const { getStorage: adminStorage } = require("firebase-admin/storage");
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require("@firebase/rules-unit-testing");
 const { initializeApp, deleteApp } = require("firebase/app");
 const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = require("firebase/auth");
@@ -18,6 +19,7 @@ const { migrate } = require("../scripts/migrate");
 const projectId = process.env.GCLOUD_PROJECT;
 const admin = initAdmin({ projectId });
 const db = adminFirestore(admin);
+const bucket = JSON.parse(process.env.FIREBASE_CONFIG ?? "{}").storageBucket ?? `${projectId}.appspot.com`;
 const root = path.join(__dirname, "../..");
 const apps = [];
 let env;
@@ -120,6 +122,43 @@ test("addPoi rejects missing text and impossible coordinates", async () => {
   await rejects(p.call("addPoi", { ...place, lat: 91 }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, lng: "20" }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, imagePreview: "a".repeat(4001) }), "invalid-argument");
+});
+
+test("deleting an account removes everything about the player but keeps the places", async () => {
+  const [leaving, staying] = [await playerWithProfile(), await playerWithProfile()];
+  const own = await leaving.call("addPoi", place);
+  const foreign = await staying.call("addPoi", place);
+  for (const p of [leaving, staying]) {
+    await p.call("answerQuiz", { poiId: own.id, answer: "Knez" });
+    await p.call("answerQuiz", { poiId: foreign.id, answer: "Knez" });
+    await db.doc(`user_locations/${p.uid}`).set({ latitude: 1 });
+  }
+  const photos = [`user_photos/${leaving.uid}/profile.jpg`, `user_photos/${leaving.username}.jpg`, `user_photos/${staying.uid}/profile.jpg`,
+    `poi_photos/${leaving.uid}/1.jpg`].map((name) => adminStorage(admin).bucket(bucket).file(name));
+  for (const photo of photos) await photo.save("x");
+
+  await rejects(leaving.call("deleteAccount", {}), "invalid-argument"); // the request that only wakes the function up
+  assert.equal((await user(leaving.uid)).username, leaving.username);
+
+  await leaving.call("deleteAccount", { confirm: true });
+  const left = [`users/${leaving.uid}`, `users/${leaving.uid}/private/profile`, `usernames/${leaving.username}`, `user_locations/${leaving.uid}`];
+  for (const path of left) assert.equal((await db.doc(path).get()).exists, false, path);
+  await assert.rejects(adminAuth(admin).getUser(leaving.uid), { code: "auth/user-not-found" });
+  assert.deepEqual(await Promise.all(photos.map(async (photo) => (await photo.exists())[0])), [false, false, true, true]);
+
+  const [ownPlace, foreignPlace] = (await db.getAll(db.doc(`pois/${own.id}`), db.doc(`pois/${foreign.id}`))).map((d) => d.data());
+  assert.equal(ownPlace.author, "Obrisan igrač");
+  assert.equal(ownPlace.authorUid, "");
+  assert.equal(ownPlace.title, place.title);
+  assert.deepEqual([ownPlace.answeredBy, foreignPlace.answeredBy], [[staying.uid], [staying.uid]]);
+  assert.equal(foreignPlace.author, staying.username);
+  assert.equal((await user(staying.uid)).points, 25);
+  assert.ok((await db.doc(`user_locations/${staying.uid}`).get()).exists);
+  await adminAuth(admin).getUser(staying.uid);
+
+  const next = await player(); // the username is free again
+  await next.call("createProfile", profile(leaving.username));
+  assert.equal((await user(next.uid)).points, 0);
 });
 
 test("rules: strangers see nothing, players cannot touch points, answers or other profiles", async () => {

@@ -47,6 +47,7 @@ import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.ui.components.AccentSwitch
 import com.example.cityslagalica.ui.components.Avatar
 import com.example.cityslagalica.ui.components.ContentMaxWidth
+import com.example.cityslagalica.ui.components.DeleteButton
 import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.Group
@@ -73,7 +74,9 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val leaderboard by viewModel.leaderboard.collectAsState()
     val shareLocation by viewModel.shareLocation.collectAsState()
     val newPhoto by viewModel.newPhoto.collectAsState()
+    val isDeleting by viewModel.isDeletingAccount.collectAsState()
     var showSignOut by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
     var showEdit by rememberSaveable { mutableStateOf(false) }
 
     ScreenSurface {
@@ -176,6 +179,8 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                     }
                 }
 
+                DeleteButton("Obriši nalog", onClick = { showDelete = true }, Modifier.fillMaxWidth())
+
                 Text(
                     "Verzija ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
@@ -201,6 +206,32 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                 })
             },
             dismissButton = { DialogButton("Otkaži", onClick = { showSignOut = false }) }
+        )
+    }
+
+    if (showDelete || isDeleting) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            title = { Text("Brisanje naloga") },
+            text = {
+                Text(
+                    "Trajno se brišu profil, poeni, rešena mesta, fotografija, lični podaci i lokacija. " +
+                        "Mesta koja ste dodali ostaju na mapi, bez vašeg imena.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            },
+            confirmButton = {
+                DeleteButton(
+                    "Obriši nalog",
+                    onClick = {
+                        viewModel.deleteAccount()
+                        showDelete = false
+                    },
+                    pendingText = "Briše se nalog",
+                    isPending = isDeleting
+                )
+            },
+            dismissButton = { if (!isDeleting) DialogButton("Otkaži", onClick = { showDelete = false }) }
         )
     }
 }

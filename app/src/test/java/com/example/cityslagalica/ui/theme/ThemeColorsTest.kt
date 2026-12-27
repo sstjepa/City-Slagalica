@@ -33,6 +33,7 @@ class ThemeColorsTest {
             check(theme, "error on $name", colors.error, surface, 4.5f)
         }
         check(theme, "button text", colors.onPrimaryContainer, colors.primaryContainer, 4.5f)
+        check(theme, "delete button text", colors.onErrorContainer, colors.errorContainer, 4.5f)
         check(theme, "snackbar text", colors.inverseOnSurface, colors.inverseSurface, 4.5f)
     }
 

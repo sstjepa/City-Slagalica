@@ -57,6 +57,8 @@ class Repository private constructor(private val context: Context) {
     suspend fun createProfile(username: String, details: PrivateProfile) =
         firestore.createProfile(username, details)
 
+    suspend fun deleteAccount() = firestore.deleteAccount()
+
     suspend fun updateDetails(uid: String, details: PrivateProfile) = firestore.updateDetails(uid, details)
 
     suspend fun updatePhoto(uid: String, photoUri: Uri) {

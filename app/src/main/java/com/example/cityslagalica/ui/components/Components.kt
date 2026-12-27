@@ -123,6 +123,32 @@ fun PrimaryButton(
     enabled: Boolean = true,
     pendingText: String = text,
     isPending: Boolean = false
+) = with(MaterialTheme.colorScheme) {
+    FilledButton(text, onClick, modifier.fillMaxWidth(), enabled, pendingText, isPending, primaryContainer, onPrimaryContainer)
+}
+
+/** Crveno dugme, samo za ono što trajno briše. */
+@Composable
+fun DeleteButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pendingText: String = text,
+    isPending: Boolean = false
+) = with(MaterialTheme.colorScheme) {
+    FilledButton(text, onClick, modifier, true, pendingText, isPending, errorContainer, onErrorContainer)
+}
+
+@Composable
+private fun FilledButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    pendingText: String,
+    isPending: Boolean,
+    containerColor: Color,
+    contentColor: Color
 ) {
     val source = remember { MutableInteractionSource() }
     val isPressed by source.collectIsPressedAsState()
@@ -130,7 +156,6 @@ fun PrimaryButton(
     Button(
         onClick = { if (!isPending) onClick() },
         modifier = modifier
-            .fillMaxWidth()
             .heightIn(min = 50.dp)
             .pressScale(isPressed || isPending)
             .indication(source, pressHighlight(CircleShape))
@@ -138,8 +163,8 @@ fun PrimaryButton(
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer,
+            containerColor = containerColor,
+            contentColor = contentColor,
             disabledContainerColor = colors.surfaceVariant,
             disabledContentColor = colors.onSurfaceVariant
         ),
@@ -196,8 +221,7 @@ fun TextLink(
 
 /** Isto u dijalogu, gde su dve veze jedna do druge i svaka zadržava svoj prostor. */
 @Composable
-fun DialogButton(text: String, onClick: () -> Unit, color: Color = MaterialTheme.colorScheme.primary) =
-    LinkTarget(text, onClick, Modifier, color)
+fun DialogButton(text: String, onClick: () -> Unit) = LinkTarget(text, onClick, Modifier, MaterialTheme.colorScheme.primary)
 
 @Composable
 private fun LinkTarget(text: String, onClick: () -> Unit, modifier: Modifier, color: Color) {

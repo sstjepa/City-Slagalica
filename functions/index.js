@@ -1,5 +1,7 @@
 const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isCorrectAnswer, isValidUsername, usernameKey } = require("./rules");
@@ -11,6 +13,7 @@ setGlobalOptions({ region: "europe-west1", maxInstances: 5 });
 const db = getFirestore();
 const POINTS_FOR_PLACE = 5;
 const POINTS_FOR_QUIZ = 10;
+const DELETED_AUTHOR = "Obrisan igrač"; // nobody can take this name, usernames have no spaces
 
 function requireUid(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Prijavite se.");
@@ -120,4 +123,42 @@ exports.answerQuiz = onCall(async (request) => {
     return "CORRECT";
   });
   return { result };
+});
+
+/**
+ * Deletes everything about the player. The places stay for the others, without the author's name.
+ * Every step can be repeated and the login goes last, so a player whose request was interrupted can try again.
+ */
+exports.deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => {
+  const uid = requireUid(request);
+  // The app sends empty requests to wake functions up, and those must never delete anything
+  if (request.data?.confirm !== true) throw new HttpsError("invalid-argument", "Brisanje nije potvrđeno");
+
+  const userRef = db.doc(`users/${uid}`);
+  const pois = db.collection("pois");
+  const [user, added, answered, usernames] = await Promise.all([
+    userRef.get(),
+    pois.where("authorUid", "==", uid).get(),
+    pois.where("answeredBy", "array-contains", uid).get(),
+    db.collection("usernames").where("uid", "==", uid).get(),
+  ]);
+
+  const photos = getStorage().bucket();
+  await photos.deleteFiles({ prefix: `user_photos/${uid}/` });
+  if (user.exists) { // accounts from the first version kept the photo under the username
+    await photos.file(`user_photos/${user.get("username")}.jpg`).delete({ ignoreNotFound: true });
+  }
+
+  const writes = [
+    ...added.docs.map(({ ref }) => (batch) => batch.update(ref, { author: DELETED_AUTHOR, authorUid: "" })),
+    ...answered.docs.map(({ ref }) => (batch) => batch.update(ref, { answeredBy: FieldValue.arrayRemove(uid) })),
+    ...[db.doc(`user_locations/${uid}`), userRef.collection("private").doc("profile"), userRef, ...usernames.docs.map((d) => d.ref)]
+      .map((ref) => (batch) => batch.delete(ref)),
+  ];
+  for (let i = 0; i < writes.length; i += 500) { // the most a batch can hold
+    const batch = db.batch();
+    writes.slice(i, i + 500).forEach((write) => write(batch));
+    await batch.commit();
+  }
+  await getAuth().deleteUser(uid);
 });

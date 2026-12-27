@@ -30,6 +30,7 @@ import com.example.cityslagalica.R
  * Jedna akcent boja, za sve što može da se dodirne i ni za šta drugo:
  *   primary          tekst, ikonice i oznake na mapi
  *   primaryContainer popunjena dugmad (u tamnoj temi malo tamnija, da beli tekst ostane čitljiv)
+ * Izuzetak je errorContainer, crveno dugme koje nešto trajno briše.
  *
  * Sve ljubičaste i sive imaju istu nijansu (OKLCH hue 305) i razlikuju se samo po svetlini i zasićenju.
  * outline je ivica kontrole i mora da se vidi (3:1), a outlineVariant je samo linija između redova.
@@ -59,7 +60,9 @@ internal val LightColors = lightColorScheme(
     outline = Color(0xFF848287),
     outlineVariant = Color(0xFFE1DFE3),
     error = Color(0xFFD00014),
-    onError = Color.White
+    onError = Color.White,
+    errorContainer = Color(0xFFD00014),
+    onErrorContainer = Color.White
 )
 
 internal val DarkColors = darkColorScheme(
@@ -86,7 +89,9 @@ internal val DarkColors = darkColorScheme(
     outline = Color(0xFF7A787D),
     outlineVariant = Color(0xFF39383A),
     error = Color(0xFFFF6961),
-    onError = Color.Black
+    onError = Color.Black,
+    errorContainer = Color(0xFFD00014),
+    onErrorContainer = Color.White
 )
 
 // Isti fajl za sve: Inter menja debljinu, a za krupne naslove ima i poseban, zbijeniji crtež (opsz)

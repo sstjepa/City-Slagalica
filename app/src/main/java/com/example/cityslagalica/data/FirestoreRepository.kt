@@ -19,7 +19,8 @@ import kotlinx.coroutines.tasks.await
 enum class ServerFunction(val id: String) {
     CREATE_PROFILE("createProfile"),
     ADD_POI("addPoi"),
-    ANSWER_QUIZ("answerQuiz")
+    ANSWER_QUIZ("answerQuiz"),
+    DELETE_ACCOUNT("deleteAccount")
 }
 
 class FirestoreRepository {
@@ -170,6 +171,10 @@ class FirestoreRepository {
     }
 
     // Na ovom telefonu se vidi odmah. Bez interneta čeka, pa se pošalje kad se veza vrati
+    suspend fun deleteAccount() {
+        call(ServerFunction.DELETE_ACCOUNT, "confirm" to true)
+    }
+
     suspend fun updateDetails(uid: String, details: PrivateProfile) {
         privateProfile(uid).set(details).await()
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.Location
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.Immutable
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
@@ -75,11 +76,20 @@ class AppViewModel(private val context: Context) : ViewModel() {
     private val _currentUid = MutableStateFlow(auth.currentUser?.uid)
     val currentUid: StateFlow<String?> = _currentUid.asStateFlow()
 
+    private val _isDeletingAccount = MutableStateFlow(false)
+    val isDeletingAccount: StateFlow<Boolean> = _isDeletingAccount.asStateFlow()
+
     // Posle prijave ostaje SignedOut dok se ne sazna da li profil postoji, da ekran za prijavu ne bi treperio
     val session: StateFlow<Session> = currentUid
         .flatMapLatest { uid ->
             if (uid == null) flowOf(Session.SignedOut)
-            else repo.observeUser(uid).map { user -> user?.let(Session::Ready) ?: Session.NeedsProfile }
+            else repo.observeUser(uid).mapNotNull { user ->
+                when {
+                    user != null -> Session.Ready(user)
+                    _isDeletingAccount.value -> null // profil je već obrisan, a nalog još nije
+                    else -> Session.NeedsProfile
+                }
+            }
         }
         .stateIn(
             viewModelScope,
@@ -375,18 +385,45 @@ class AppViewModel(private val context: Context) : ViewModel() {
 
     fun signOut() {
         viewModelScope.launch {
-            // Lokacija mora da se obriše pre odjave, posle nje više nemamo pravo upisa
-            if (shareLocation.value) {
-                repo.userPrefs.setShareLocation(false)
-                removeMyLocation()
-            }
-
-            auth.signOut()
-            runCatching { google.forgetAccount() }
-                .onFailure { Log.e(TAG, "Failed to forget the Google account", it) }
-            repo.clearPrefs()
-            NotificationHelper.forgetNotified(context)
+            stopSharingLocation()
+            forgetUser()
         }
+    }
+
+    /** Server briše nalog i sve o igraču. Mesta koja je dodao ostaju, bez njegovog imena. */
+    fun deleteAccount() {
+        if (_isDeletingAccount.value) return
+        _isDeletingAccount.value = true
+        viewModelScope.launch {
+            try {
+                stopSharingLocation() // da telefon ne upiše lokaciju ponovo pošto je server obriše
+                repo.deleteAccount()
+                forgetUser()
+                Toast.makeText(context, "Nalog je obrisan", Toast.LENGTH_LONG).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error deleting account", e)
+                _messages.send("Nalog nije obrisan. Proverite internet i pokušajte ponovo.")
+            } finally {
+                _isDeletingAccount.value = false
+            }
+        }
+    }
+
+    // Lokacija mora da se obriše pre odjave, posle nje više nemamo pravo upisa
+    private suspend fun stopSharingLocation() {
+        if (!shareLocation.value) return
+        repo.userPrefs.setShareLocation(false)
+        removeMyLocation()
+    }
+
+    private suspend fun forgetUser() {
+        auth.signOut()
+        runCatching { google.forgetAccount() }
+            .onFailure { Log.e(TAG, "Failed to forget the Google account", it) }
+        repo.clearPrefs()
+        NotificationHelper.forgetNotified(context)
     }
 
     private suspend fun removeMyLocation() {

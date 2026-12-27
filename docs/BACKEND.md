@@ -12,6 +12,10 @@ Telefon ne upisuje poene, lokacije ni korisnička imena. To rade funkcije u `fun
 | `user_locations/{uid}` | poslednja lokacija | prijavljeni | vlasnik |
 | Storage `user_photos/{uid}/`, `poi_photos/{uid}/` | JPEG do 3 MB | prijavljeni | vlasnik |
 
+## Brisanje naloga
+
+Funkcija `deleteAccount` briše nalog za prijavu, `users/{uid}`, privatni profil, korisničko ime, lokaciju, profilnu fotografiju i uid iz `answeredBy`. Mesta koja je igrač dodao ostaju, sa autorom „Obrisan igrač" i praznim `authorUid`, a ostaju i njihove fotografije. Radi samo uz `{ confirm: true }`, jer aplikacija praznim zahtevom budi funkcije.
+
 ## Prijava preko Google-a
 
 Google nalog radi samo iz aplikacije potpisane ključem čiji je otisak (SHA-1) upisan u Firebase. Novi računar ili ključ za objavu:
