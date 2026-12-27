@@ -17,7 +17,9 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeaderboardScreen(viewModel: AppViewModel) {
-    val leaderboard by viewModel.leaderboard.collectAsState()
+    val loadedLeaderboard by viewModel.leaderboard.collectAsState()
+    val leaderboard = loadedLeaderboard.orEmpty()
+    val isEmpty = loadedLeaderboard?.isEmpty() == true
     val currentUid by viewModel.currentUid.collectAsState()
 
     Scaffold(
@@ -61,7 +63,7 @@ fun LeaderboardScreen(viewModel: AppViewModel) {
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                if (leaderboard.isEmpty()) "Rang lista je prazna" else "Prikazano: Top 20 korisnika",
+                                if (isEmpty) "Rang lista je prazna" else "Prikazano: Top 20 korisnika",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -69,7 +71,7 @@ fun LeaderboardScreen(viewModel: AppViewModel) {
                     }
                 }
 
-                if (leaderboard.isEmpty()) {
+                if (isEmpty) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

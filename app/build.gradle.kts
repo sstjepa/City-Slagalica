@@ -47,6 +47,12 @@ android {
         debug {
             isMinifyEnabled = false
         }
+        // Release koji može da se instalira na telefon bez ključa za objavu. Debug je mnogo sporiji od njega
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     buildFeatures {

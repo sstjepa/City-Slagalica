@@ -3,7 +3,6 @@ package com.example.cityslagalica.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
+import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.viewmodel.AppViewModel
 
@@ -28,6 +28,8 @@ fun AddPoiScreen(
 ) {
     val myLocation by viewModel.myLocation.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(Unit) { viewModel.wakeUp(ServerFunction.ADD_POI) }
 
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -179,8 +181,8 @@ fun AddPoiScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     if (selectedImageUri != null) {
-                        Image(
-                            painter = rememberAsyncImagePainter(selectedImageUri),
+                        AsyncImage(
+                            model = selectedImageUri,
                             contentDescription = "Selected image",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop

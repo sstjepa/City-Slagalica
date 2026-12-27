@@ -15,6 +15,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 
+/** Funkcije iz functions/index.js. */
+enum class ServerFunction(val id: String) {
+    CREATE_PROFILE("createProfile"),
+    ADD_POI("addPoi"),
+    ANSWER_QUIZ("answerQuiz")
+}
+
 class FirestoreRepository {
     private val db = FirebaseFirestore.getInstance()
     private val poisCollection = db.collection("pois")
@@ -59,12 +66,12 @@ class FirestoreRepository {
         }
     }
 
-    private suspend fun call(name: String, vararg data: Pair<String, Any>): Any? =
-        functions.getHttpsCallable(name).call(mapOf(*data)).await().data
+    suspend fun call(function: ServerFunction, vararg data: Pair<String, Any>): Any? =
+        functions.getHttpsCallable(function.id).call(mapOf(*data)).await().data
 
     suspend fun addPoi(poi: PoiEntity, quizAnswer: String) {
         call(
-            "addPoi",
+            ServerFunction.ADD_POI,
             "title" to poi.title,
             "description" to poi.description,
             "category" to poi.category,
@@ -77,7 +84,7 @@ class FirestoreRepository {
     }
 
     suspend fun answerQuiz(poiId: String, answer: String): QuizResult {
-        val response = call("answerQuiz", "poiId" to poiId, "answer" to answer) as Map<*, *>
+        val response = call(ServerFunction.ANSWER_QUIZ, "poiId" to poiId, "answer" to answer) as Map<*, *>
         return QuizResult.valueOf(response["result"] as String)
     }
 
@@ -153,7 +160,7 @@ class FirestoreRepository {
 
     suspend fun createProfile(username: String, details: PrivateProfile) {
         call(
-            "createProfile",
+            ServerFunction.CREATE_PROFILE,
             "username" to username,
             "firstName" to details.firstName,
             "lastName" to details.lastName,

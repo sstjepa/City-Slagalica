@@ -3,7 +3,6 @@ package com.example.cityslagalica.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -22,7 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 import com.example.cityslagalica.BuildConfig
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.util.createCameraImageUri
@@ -79,8 +78,8 @@ fun ProfileScreen(viewModel: AppViewModel) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (user.photoUrl.isNotEmpty()) {
-                        Image(
-                            painter = rememberAsyncImagePainter(user.photoUrl),
+                        AsyncImage(
+                            model = user.photoUrl,
                             contentDescription = "User photo",
                             modifier = Modifier
                                 .size(100.dp)
@@ -367,8 +366,8 @@ fun EditProfileDialog(
                     ) {
                         val displayPhotoUri = photoUri ?: photoUrl.takeIf { it.isNotEmpty() }
                         if (displayPhotoUri != null) {
-                            Image(
-                                painter = rememberAsyncImagePainter(displayPhotoUri),
+                            AsyncImage(
+                                model = displayPhotoUri,
                                 contentDescription = "User photo",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop

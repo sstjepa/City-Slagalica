@@ -14,8 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.QuizResult
+import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
@@ -48,13 +50,15 @@ data class PoiClusterItem(
 @Composable
 fun MapScreen(
     viewModel: AppViewModel,
-    askLocationPermission: () -> Unit
+    askLocationPermission: () -> Unit,
+    isVisible: Boolean,
+    placesAdded: Int
 ) {
     val hasPermission by viewModel.hasLocationPermission.collectAsState()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsState()
     val myLocation by viewModel.myLocation.collectAsState()
-    val allPois by viewModel.allPois.collectAsState()
-    val filteredPois by viewModel.filteredPois.collectAsState()
+    val allPois = viewModel.allPois.collectAsState().value.orEmpty()
+    val filteredPois = viewModel.filteredPois.collectAsState().value.orEmpty()
     val userLocations by viewModel.userLocations.collectAsStateWithLifecycle()
     val currentUid by viewModel.currentUid.collectAsState()
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
@@ -75,8 +79,8 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(hasPermission, hasNotificationPermission) {
-        if (hasPermission && !hasNotificationPermission && !viewModel.notificationPromptShown) {
+    LaunchedEffect(hasPermission, hasNotificationPermission, isVisible) {
+        if (isVisible && hasPermission && !hasNotificationPermission && !viewModel.notificationPromptShown) {
             viewModel.notificationPromptShown = true
             showPermissionDialog = true
         }
@@ -132,6 +136,11 @@ fun MapScreen(
             }
             var returnToUser by remember { mutableStateOf(true) }
 
+            // Novo mesto je tamo gde je korisnik
+            LaunchedEffect(placesAdded) {
+                if (placesAdded > 0) returnToUser = true
+            }
+
             // Dok nema GPS signala prikaži poslednju sačuvanu lokaciju
             LaunchedEffect(Unit) {
                 val (lat, lng) = viewModel.getLastSavedLocation() ?: return@LaunchedEffect
@@ -150,7 +159,7 @@ fun MapScreen(
                         // registrovao, pa bi oznake ostale grupisane i van ekrana dok korisnik ne pomeri mapu
                         cameraPositionState.position = CameraPosition.fromLatLngZoom(target, 17f)
                     } else {
-                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f), 1500)
+                        cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(target, 17f), 600)
                     }
                 } finally {
                     returnToUser = false // i kad korisnik prekine animaciju pomeranjem mape
@@ -158,10 +167,10 @@ fun MapScreen(
             }
 
             // Vrati se na korisnika 20 sekundi pošto prestane da pomera mapu
-            LaunchedEffect(cameraPositionState.isMoving) {
+            LaunchedEffect(cameraPositionState.isMoving, isVisible) {
                 val movedByUser = cameraPositionState.cameraMoveStartedReason in
                     setOf(CameraMoveStartedReason.GESTURE, CameraMoveStartedReason.API_ANIMATION)
-                if (!cameraPositionState.isMoving && movedByUser) {
+                if (isVisible && !cameraPositionState.isMoving && movedByUser) {
                     delay(20_000)
                     returnToUser = true
                 }
@@ -257,8 +266,8 @@ fun MapScreen(
                                 .padding(16.dp)
                         ) {
                             if (poi.imageUrl.isNotBlank()) {
-                                androidx.compose.foundation.Image(
-                                    painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
+                                AsyncImage(
+                                    model = poi.imageUrl,
                                     contentDescription = "POI fotografija",
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -323,6 +332,7 @@ fun MapScreen(
                                             }
                                         }
                                     } else {
+                                        LaunchedEffect(Unit) { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) }
                                         Button(
                                             onClick = { showQuizDialog = true },
                                             modifier = Modifier.fillMaxWidth()

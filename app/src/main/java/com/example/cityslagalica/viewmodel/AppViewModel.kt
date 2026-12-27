@@ -12,6 +12,7 @@ import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.data.QuizResult
 import com.example.cityslagalica.data.Repository
+import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.location.LocationTracker
 import com.example.cityslagalica.notification.NotificationHelper
@@ -80,7 +81,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
     // Ime, prezime i telefon prijavljenog korisnika
     val privateProfile: StateFlow<PrivateProfile?> = currentUid
         .flatMapLatest { uid -> if (uid == null) flowOf(null) else repo.observePrivateProfile(uid) }
-        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Location permission
     private val _hasLocationPermission = MutableStateFlow(false)
@@ -117,17 +118,17 @@ class AppViewModel(private val context: Context) : ViewModel() {
     var notificationPromptShown = false
 
     // Firestore gasi listener kad se korisnik odjavi, pa ga pri svakoj prijavi pokrećemo ponovo
-    private fun <T> whileSignedIn(source: () -> Flow<List<T>>): Flow<List<T>> =
-        currentUid.flatMapLatest { uid -> if (uid == null) flowOf(emptyList()) else source() }
+    private fun <T> whileSignedIn(source: () -> Flow<List<T>>): Flow<List<T>?> =
+        currentUid.flatMapLatest { uid -> if (uid == null) flowOf(null) else source() }
 
-    // All POIs from Firestore
-    val allPois: StateFlow<List<PoiEntity>> = whileSignedIn { repo.observePois() }
+    // All POIs from Firestore, null dok se ne učitaju
+    val allPois: StateFlow<List<PoiEntity>?> = whileSignedIn { repo.observePois() }
         .catch { e ->
             Log.e(TAG, "Error observing POIs", e)
             emit(emptyList())
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // User locations from Firestore, samo dok je mapa otvorena
     val userLocations: StateFlow<List<com.example.cityslagalica.data.UserLocationEntity>> = whileSignedIn { repo.observeUserLocations() }
@@ -135,42 +136,42 @@ class AppViewModel(private val context: Context) : ViewModel() {
             Log.e(TAG, "Error observing user locations", e)
             emit(emptyList())
         }
+        .map { it.orEmpty() }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Unique authors from all POIs - optimizovano sa distinctUntilChanged
     val uniqueAuthors: StateFlow<List<String>> = allPois
-        .map { pois -> pois.map { it.author }.distinct().sorted() }
+        .map { pois -> pois.orEmpty().map { it.author }.distinct().sorted() }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Unique categories from all POIs - optimizovano sa distinctUntilChanged
     val uniqueCategories: StateFlow<List<String>> = allPois
-        .map { pois -> pois.map { it.category }.distinct().sorted() }
+        .map { pois -> pois.orEmpty().map { it.category }.distinct().sorted() }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     private val poiFilter: Flow<PoiFilter> =
         combine(filterTitle, filterDescription, filterCategory, filterAuthor, radiusMeters, ::PoiFilter)
-            .debounce(300)
 
-    val filteredPois: StateFlow<List<PoiEntity>> = combine(allPois, myLocation, poiFilter) { pois, location, filter ->
-        filter.apply(pois, location?.let { GeoPoint(it.latitude, it.longitude) })
+    val filteredPois: StateFlow<List<PoiEntity>?> = combine(allPois, myLocation, poiFilter) { pois, location, filter ->
+        pois?.let { filter.apply(it, location?.let { GeoPoint(it.latitude, it.longitude) }) }
     }
         .distinctUntilChanged() // Ne emituj ako se lista nije promenila
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Leaderboard from Firestore
-    val leaderboard: StateFlow<List<UserScoreEntity>> = whileSignedIn { repo.observeLeaderboard() }
+    // Leaderboard from Firestore, null dok se ne učita. Učitava se odmah, da ekran ne bi čekao server
+    val leaderboard: StateFlow<List<UserScoreEntity>?> = whileSignedIn { repo.observeLeaderboard() }
         .catch { e ->
             Log.e(TAG, "Error observing leaderboard", e)
             emit(emptyList())
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         auth.addAuthStateListener {
@@ -440,7 +441,7 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 .collect { (location, pois) ->
                     val uid = currentUid.value
                     if (location != null && uid != null) {
-                        NotificationHelper.notifyNearby(context, uid, location, pois)
+                        NotificationHelper.notifyNearby(context, uid, location, pois.orEmpty())
                     }
                 }
         }
@@ -492,6 +493,11 @@ class AppViewModel(private val context: Context) : ViewModel() {
                 onResult(false, errorText(e, "Lokacija nije dodata. Proverite internet i pokušajte ponovo."))
             }
         }
+    }
+
+    /** Funkcija koja dugo nije korišćena odgovara tek posle 2 do 3 sekunde, pa je budimo dok korisnik još kuca. */
+    fun wakeUp(function: ServerFunction) {
+        viewModelScope.launch { repo.wakeUp(function) }
     }
 
     fun answerQuiz(firestoreId: String, answer: String, onResult: (QuizResult) -> Unit) {

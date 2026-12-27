@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.viewmodel.AppViewModel
 import java.text.SimpleDateFormat
@@ -21,7 +22,8 @@ import java.util.*
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PoiListScreen(viewModel: AppViewModel) {
-    val filteredPois by viewModel.filteredPois.collectAsState()
+    val loadedPois by viewModel.filteredPois.collectAsState()
+    val filteredPois = loadedPois.orEmpty()
     val allPois by viewModel.allPois.collectAsState()
     var showFilters by remember { mutableStateOf(false) }
     var selectedPoi by remember { mutableStateOf<PoiEntity?>(null) }
@@ -47,7 +49,7 @@ fun PoiListScreen(viewModel: AppViewModel) {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                if (filteredPois.isEmpty()) {
+                if (loadedPois?.isEmpty() == true) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -87,7 +89,7 @@ fun PoiListScreen(viewModel: AppViewModel) {
                 FilterPanel(
                     viewModel = viewModel,
                     filteredCount = filteredPois.size,
-                    totalCount = allPois.size,
+                    totalCount = allPois.orEmpty().size,
                     onDismiss = { showFilters = false },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -123,8 +125,8 @@ fun PoiListItem(
                 .padding(16.dp)
         ) {
             if (poi.imageUrl.isNotBlank()) {
-                androidx.compose.foundation.Image(
-                    painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
+                AsyncImage(
+                    model = poi.imageUrl,
                     contentDescription = "POI fotografija",
                     modifier = Modifier
                         .size(80.dp)
@@ -242,8 +244,8 @@ fun PoiDetailsDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (poi.imageUrl.isNotBlank()) {
-                    androidx.compose.foundation.Image(
-                        painter = coil.compose.rememberAsyncImagePainter(poi.imageUrl),
+                    AsyncImage(
+                        model = poi.imageUrl,
                         contentDescription = "POI fotografija",
                         modifier = Modifier
                             .fillMaxWidth()

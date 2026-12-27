@@ -2,6 +2,8 @@
 
 package com.example.cityslagalica.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -10,6 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -42,9 +47,7 @@ fun AppNavHost(
     val navController = rememberNavController()
     val session by viewModel.session.collectAsState()
 
-    if (session is Session.Loading) {
-        LoadingScreen(onSignOut = viewModel::signOut)
-    } else if (session !is Session.Ready) {
+    if (session is Session.SignedOut || session is Session.NeedsProfile) {
         // Authentication flow
         AuthenticationScreen(viewModel = viewModel, needsProfile = session is Session.NeedsProfile)
     } else {
@@ -75,56 +78,79 @@ fun AppNavHost(
                 }
             }
         ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = Screen.Map.route,
-                modifier = Modifier
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val isMapVisible = backStackEntry?.destination?.route.let { it == null || it == Screen.Map.route }
+            var placesAdded by remember { mutableIntStateOf(0) }
+
+            Box(
+                Modifier
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
             ) {
-                composable(Screen.Map.route) {
-                    MapScreen(viewModel = viewModel, askLocationPermission = askLocationPermission)
-                }
-                composable(Screen.PoiList.route) {
-                    PoiListScreen(viewModel = viewModel)
-                }
-                composable(Screen.AddPoi.route) {
-                    AddPoiScreen(
+                // Pravljenje mape traje oko sekunde, pa ona ostaje spremna ispod drugih ekrana, ali tada miruje
+                CompositionLocalProvider(
+                    LocalLifecycleOwner provides rememberLifecycleOwner(
+                        maxLifecycle = if (isMapVisible) Lifecycle.State.RESUMED else Lifecycle.State.CREATED
+                    )
+                ) {
+                    MapScreen(
                         viewModel = viewModel,
-                        onPoiAdded = {
-                            // Navigate back to map after adding POI
-                            navController.navigate(Screen.Map.route) {
-                                popUpTo(Screen.Map.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        }
+                        askLocationPermission = askLocationPermission,
+                        isVisible = isMapVisible,
+                        placesAdded = placesAdded
                     )
                 }
-                composable(Screen.Leaderboard.route) {
-                    LeaderboardScreen(viewModel = viewModel)
+                NavHost(
+                    navController = navController,
+                    startDestination = Screen.Map.route,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None }
+                ) {
+                    composable(Screen.Map.route) { /* mapa je ispod */ }
+                    composable(Screen.PoiList.route) {
+                        PoiListScreen(viewModel = viewModel)
+                    }
+                    composable(Screen.AddPoi.route) {
+                        AddPoiScreen(
+                            viewModel = viewModel,
+                            onPoiAdded = {
+                                placesAdded++
+                                // Navigate back to map after adding POI
+                                navController.navigate(Screen.Map.route) {
+                                    popUpTo(Screen.Map.route) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+                    composable(Screen.Leaderboard.route) {
+                        LeaderboardScreen(viewModel = viewModel)
+                    }
+                    composable(Screen.Profile.route) {
+                        ProfileScreen(viewModel = viewModel)
+                    }
                 }
-                composable(Screen.Profile.route) {
-                    ProfileScreen(viewModel = viewModel)
-                }
+                if (session is Session.Loading) SlowProfileNotice(onSignOut = viewModel::signOut)
             }
         }
     }
 }
 
 @Composable
-private fun LoadingScreen(onSignOut: () -> Unit) {
+private fun SlowProfileNotice(onSignOut: () -> Unit) {
     var isSlow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(5000)
         isSlow = true
     }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
-    ) {
-        CircularProgressIndicator()
-        if (isSlow) {
+    if (!isSlow) return
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        ) {
+            CircularProgressIndicator()
             Text("Profil se ne učitava. Proverite internet.")
             TextButton(onClick = onSignOut) { Text("Odjavi se") }
         }

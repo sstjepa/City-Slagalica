@@ -33,6 +33,11 @@ class Repository private constructor(private val context: Context) {
 
     suspend fun addPoi(poi: PoiEntity, quizAnswer: String) = firestore.addPoi(poi, quizAnswer)
 
+    // Prazan zahtev: server ga odbija i ništa ne upisuje, ali se funkcija pokrene
+    suspend fun wakeUp(function: ServerFunction) {
+        runCatching { firestore.call(function) }
+    }
+
     suspend fun answerQuiz(firestoreId: String, answer: String): QuizResult {
         return try {
             firestore.answerQuiz(firestoreId, answer)

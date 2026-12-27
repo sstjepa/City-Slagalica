@@ -3,7 +3,6 @@ package com.example.cityslagalica.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,8 +19,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 import com.example.cityslagalica.data.PrivateProfile
+import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.util.createCameraImageUri
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.util.missingPasswordRules
@@ -46,6 +46,10 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
 
     // Samo pri registraciji: stari nalozi mogu da imaju slabiju lozinku i moraju i dalje da se prijave
     val missingPassword = if (isLogin || needsProfile) emptyList() else missingPasswordRules(password)
+
+    LaunchedEffect(showProfileFields) {
+        if (showProfileFields) viewModel.wakeUp(ServerFunction.CREATE_PROFILE)
+    }
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -118,8 +122,8 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                     contentAlignment = Alignment.Center
                 ) {
                     if (photoUri != null) {
-                        Image(
-                            painter = rememberAsyncImagePainter(photoUri),
+                        AsyncImage(
+                            model = photoUri,
                             contentDescription = "User photo",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
