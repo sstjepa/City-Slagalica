@@ -4,10 +4,13 @@ import android.content.Context
 import android.location.Location
 import android.net.Uri
 import android.util.Log
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.work.*
+import com.example.cityslagalica.data.GoogleSignIn
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.data.QuizResult
@@ -20,6 +23,7 @@ import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.PoiFilter
 import com.example.cityslagalica.worker.LocationTrackingWorker
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +49,7 @@ sealed interface Session {
 class AppViewModel(private val context: Context) : ViewModel() {
     private val repo = Repository.get(context)
     private val auth = FirebaseAuth.getInstance()
+    private val google = GoogleSignIn(context)
     private val workManager = WorkManager.getInstance(context)
 
     companion object {
@@ -249,6 +254,32 @@ class AppViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    fun signInWithGoogle(activity: Context, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val token = google.requestIdToken(activity)
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                awaitSession { it is Session.Ready || it is Session.NeedsProfile }
+                onResult(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GetCredentialCancellationException) {
+                onResult(false, null) // korisnik je zatvorio prozor
+            } catch (e: NoCredentialException) {
+                Log.e(TAG, "No Google account", e)
+                onResult(false, "Na telefonu nema Google naloga. Dodajte ga u podešavanjima telefona.")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error signing in with Google", e)
+                onResult(false, errorText(e, "Prijava nije uspela. Proverite internet i pokušajte ponovo."))
+            }
+        }
+    }
+
+    /** Ime sa Google naloga, da ga korisnik ne bi kucao ponovo. */
+    val googleName: String?
+        get() = auth.currentUser?.providerData
+            ?.find { it.providerId == GoogleAuthProvider.PROVIDER_ID }?.displayName?.takeIf { it.isNotBlank() }
+
     fun signUp(
         email: String,
         password: String,
@@ -321,6 +352,8 @@ class AppViewModel(private val context: Context) : ViewModel() {
             removeMyLocation()
 
             auth.signOut()
+            runCatching { google.forgetAccount() }
+                .onFailure { Log.e(TAG, "Failed to forget the Google account", it) }
             repo.clearPrefs()
             NotificationHelper.forgetNotified(context)
         }

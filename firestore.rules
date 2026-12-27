@@ -19,12 +19,13 @@ service cloud.firestore {
         allow update: if isMe(uid)
           && request.resource.data.keys().hasOnly(['firstName', 'lastName', 'phoneNumber'])
           && isText(request.resource.data.firstName, 50)
-          && isText(request.resource.data.lastName, 50)
-          && isText(request.resource.data.phoneNumber, 30);
+          && isOptionalText(request.resource.data.lastName, 50)
+          && isOptionalText(request.resource.data.phoneNumber, 30);
       }
     }
 
-    function isText(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+    function isOptionalText(value, max) { return value is string && value.size() <= max; }
+    function isText(value, max) { return isOptionalText(value, max) && value.size() > 0; }
 
     // The quiz answer lives in pois/{id}/private/quiz, which no client can read
     match /pois/{poiId} {

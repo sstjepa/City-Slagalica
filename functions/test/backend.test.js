@@ -86,6 +86,15 @@ test("createProfile rejects bad names and anonymous calls", async () => {
   await rejects(httpsCallable(functions, "createProfile")(profile("pera")), "unauthenticated");
 });
 
+test("a profile needs only a username and a first name", async () => {
+  const p = await player();
+  const username = unique("g");
+  await rejects(p.call("createProfile", { username, lastName: "Anić" }), "invalid-argument");
+  await p.call("createProfile", { username, firstName: "Ana", lastName: "", phoneNumber: "" });
+  const saved = (await db.doc(`users/${p.uid}/private/profile`).get()).data();
+  assert.deepEqual(saved, { firstName: "Ana", lastName: "", phoneNumber: "" });
+});
+
 test("adding a place and answering its quiz gives points exactly once", async () => {
   const [author, guest] = [await playerWithProfile(), await playerWithProfile()];
   const { id } = await author.call("addPoi", place);
@@ -136,6 +145,7 @@ test("rules: strangers see nothing, players cannot touch points, answers or othe
   const details = { firstName: "A", lastName: "B", phoneNumber: "1" };
   await assertSucceeds(setDoc(doc(me, `users/${p.uid}/private/profile`), details));
   await assertFails(setDoc(doc(me, `users/${p.uid}/private/profile`), { ...details, firstName: "" }));
+  await assertSucceeds(setDoc(doc(me, `users/${p.uid}/private/profile`), { ...details, lastName: "", phoneNumber: "" }));
   await assertFails(setDoc(doc(other, `users/${p.uid}/private/profile`), details));
 });
 

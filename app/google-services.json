@@ -12,7 +12,20 @@
           "package_name": "com.example.cityslagalica"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "671302567281-8a5hsf7kddn4epaapj7uti36gfads5sf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.cityslagalica",
+            "certificate_hash": "59daca09b734e1c532a1f8dbd19e21a99252a9b5"
+          }
+        },
+        {
+          "client_id": "671302567281-k4k76dbb1dp9275o0tkj5qlhpigcn6q8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBlu6I6YfZItXTXdwl5snmwqIlNWy30Mr8"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "671302567281-k4k76dbb1dp9275o0tkj5qlhpigcn6q8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

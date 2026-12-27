@@ -5,12 +5,22 @@ Telefon ne upisuje poene, lokacije ni korisnička imena. To rade funkcije u `fun
 | Putanja | Sadržaj | Ko čita | Ko upisuje |
 |---|---|---|---|
 | `users/{uid}` | korisničko ime, poeni, statistika, slika | prijavljeni | funkcije; vlasnik samo `photoUrl` |
-| `users/{uid}/private/profile` | ime, prezime, telefon | vlasnik | vlasnik |
+| `users/{uid}/private/profile` | ime, prezime, telefon (prezime i telefon mogu biti prazni) | vlasnik | vlasnik |
 | `usernames/{ime malim slovima}` | čije je ime | niko | funkcije |
 | `pois/{id}` | mesto i pitanje, `answeredBy` je lista uid-ova | prijavljeni | funkcije |
 | `pois/{id}/private/quiz` | tačan odgovor | niko | funkcije |
 | `user_locations/{uid}` | poslednja lokacija | prijavljeni | vlasnik |
 | Storage `user_photos/{uid}/`, `poi_photos/{uid}/` | JPEG do 3 MB | prijavljeni | vlasnik |
+
+## Prijava preko Google-a
+
+Google nalog radi samo iz aplikacije potpisane ključem čiji je otisak (SHA-1) upisan u Firebase. Novi računar ili ključ za objavu:
+
+1. Otisak: `./gradlew signingReport`
+2. Upis: Firebase Console → Project settings → Your apps → Add fingerprint
+3. Preuzmi novi `google-services.json` u `app/`.
+
+Aplikacija sa Google Play-a ima svoj otisak: Play Console → App signing.
 
 ## Testovi
 

@@ -110,7 +110,7 @@ fun ProfileScreen(viewModel: AppViewModel) {
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
                         Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (details.phoneNumber.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Default.Phone,
                                 contentDescription = null,
@@ -408,7 +408,7 @@ fun EditProfileDialog(
                 OutlinedTextField(
                     value = phoneNumber,
                     onValueChange = { phoneNumber = it },
-                    label = { Text("Broj telefona") },
+                    label = { Text("Broj telefona (neobavezno)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -429,8 +429,6 @@ fun EditProfileDialog(
                 onClick = {
                     when {
                         firstName.isBlank() -> errorMessage = "Unesite ime"
-                        lastName.isBlank() -> errorMessage = "Unesite prezime"
-                        phoneNumber.isBlank() -> errorMessage = "Unesite broj telefona"
                         else -> {
                             isLoading = true
                             errorMessage = null

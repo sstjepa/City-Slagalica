@@ -31,6 +31,7 @@ import com.example.cityslagalica.viewmodel.AppViewModel
 fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
     var isLogin by rememberSaveable { mutableStateOf(true) }
     val showProfileFields = needsProfile || !isLogin
+    val googleName = if (needsProfile) viewModel.googleName else null
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
@@ -150,7 +151,7 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                 }
             }
 
-            Row(
+            if (googleName == null) Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -183,10 +184,10 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
             )
             Spacer(Modifier.height(12.dp))
 
-            OutlinedTextField(
+            if (googleName == null) OutlinedTextField(
                 value = phoneNumber,
                 onValueChange = { phoneNumber = it },
-                label = { Text("Broj telefona") },
+                label = { Text("Broj telefona (neobavezno)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -257,16 +258,12 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                             errorMessage = "Korisničko ime mora imati 3 do 20 slova, brojeva, crtica ili donjih crta"
                             isLoading = false
                         }
-                        firstName.isBlank() -> {
+                        googleName == null && firstName.isBlank() -> {
                             errorMessage = "Unesite ime"
                             isLoading = false
                         }
-                        lastName.isBlank() -> {
+                        googleName == null && lastName.isBlank() -> {
                             errorMessage = "Unesite prezime"
-                            isLoading = false
-                        }
-                        phoneNumber.isBlank() -> {
-                            errorMessage = "Unesite broj telefona"
                             isLoading = false
                         }
                         missingPassword.isNotEmpty() -> {
@@ -274,7 +271,14 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                             isLoading = false
                         }
                         else -> {
-                            val details = PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim())
+                            val details = if (googleName != null) {
+                                PrivateProfile(
+                                    firstName = googleName.substringBefore(' ').take(50),
+                                    lastName = googleName.substringAfter(' ', "").trim().take(50)
+                                )
+                            } else {
+                                PrivateProfile(firstName.trim(), lastName.trim(), phoneNumber.trim())
+                            }
                             val onResult = { success: Boolean, error: String? ->
                                 isLoading = false
                                 if (!success) errorMessage = error
@@ -304,6 +308,24 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                         else -> "Registruj se"
                     }
                 )
+            }
+        }
+
+        if (!needsProfile) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    isLoading = true
+                    errorMessage = null
+                    viewModel.signInWithGoogle(context) { success, error ->
+                        isLoading = false
+                        if (!success) errorMessage = error
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading
+            ) {
+                Text("Nastavi sa Google nalogom")
             }
         }
 

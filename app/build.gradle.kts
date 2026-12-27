@@ -111,6 +111,11 @@ dependencies {
     implementation(libs.firebase.functions)
     implementation(libs.firebase.storage)
 
+    // Google sign-in
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+
     // Coil for image loading
     implementation(libs.coil.compose)
 

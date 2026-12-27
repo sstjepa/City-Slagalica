@@ -25,6 +25,10 @@ function text(data, field, max) {
   return value.trim();
 }
 
+function optionalText(data, field, max) {
+  return data?.[field] ? text(data, field, max) : "";
+}
+
 function coordinate(data, field, limit) {
   const value = data?.[field];
   if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > limit) {
@@ -40,8 +44,8 @@ exports.createProfile = onCall(async (request) => {
   if (!isValidUsername(username)) throw new HttpsError("invalid-argument", "Neispravno korisničko ime");
   const details = {
     firstName: text(request.data, "firstName", 50),
-    lastName: text(request.data, "lastName", 50),
-    phoneNumber: text(request.data, "phoneNumber", 30),
+    lastName: optionalText(request.data, "lastName", 50), // a Google account may have only one name
+    phoneNumber: optionalText(request.data, "phoneNumber", 30),
   };
 
   const userRef = db.doc(`users/${uid}`);
@@ -67,7 +71,7 @@ exports.addPoi = onCall(async (request) => {
     quizQuestion: text(data, "quizQuestion", 300),
     lat: coordinate(data, "lat", 90),
     lng: coordinate(data, "lng", 180),
-    imageUrl: data.imageUrl ? text(data, "imageUrl", 1000) : "",
+    imageUrl: optionalText(data, "imageUrl", 1000),
     authorUid: uid,
     createdAt: now,
     lastInteractionAt: now,
