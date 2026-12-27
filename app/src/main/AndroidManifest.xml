@@ -21,7 +21,7 @@
         android:theme="@style/Theme.CitySlagalica"
         tools:targetApi="34">
 
-        <!-- Google Maps API key: replace via Gradle manifestPlaceholders or local.properties -->
+        <!-- Google Maps API key comes from secrets.properties, see docs/SECRETS.md -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${MAPS_API_KEY}" />

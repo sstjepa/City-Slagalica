@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secrets, see docs/SECRETS.md
+secrets.properties
+*.jks
+*.keystore
+*service-account*.json

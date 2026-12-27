@@ -20,15 +20,6 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# ============================================================================
-# SECURITY: Obfuscate API Keys and Sensitive Data
-# ============================================================================
-
-# Obfuscate BuildConfig fields to make reverse engineering harder
--keepclassmembers class **.BuildConfig {
-    public static final java.lang.String MAPS_API_KEY;
-}
-
 # Keep Google Maps classes
 -keep class com.google.android.gms.maps.** { *; }
 -keep interface com.google.android.gms.maps.** { *; }

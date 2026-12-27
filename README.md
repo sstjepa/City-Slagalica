@@ -100,19 +100,11 @@ cd /Users/sstjepa/AndroidStudioProjects/CitySlagalica
 
 ### 3. Dodaj Google Maps API Key
 
-Projekat već ima placeholder za API key. Dodaj svoj key na dva načina:
-
-**Opcija A: Environment varijabla (preporučeno)**
 ```bash
-export MAPS_API_KEY="tvoj_api_key_ovde"
-./gradlew assembleDebug
+cp secrets.properties.example secrets.properties
 ```
 
-**Opcija B: Direktno u build.gradle.kts**
-Promeni liniju u `app/build.gradle.kts`:
-```kotlin
-manifestPlaceholders["MAPS_API_KEY"] = "tvoj_api_key_ovde"
-```
+Upiši svoj ključ u `secrets.properties`. Taj fajl se ne komituje. Detalji su u [docs/SECRETS.md](docs/SECRETS.md).
 
 ### 4. Sync i Build
 

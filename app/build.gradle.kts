@@ -1,11 +1,21 @@
 import java.util.Properties
-import java.io.FileInputStream
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
+}
+
+// Environment variable first (CI), then secrets.properties (local, never committed). See docs/SECRETS.md.
+val secrets = Properties().apply {
+    rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+fun secret(name: String): String {
+    val value = providers.environmentVariable(name).orNull ?: secrets.getProperty(name)
+    if (value.isNullOrBlank()) logger.warn("w: $name is not set, see docs/SECRETS.md")
+    return value.orEmpty()
 }
 
 android {
@@ -22,17 +32,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
-        // Read API key from local.properties
-        val localPropertiesFile = rootProject.file("local.properties")
-        val properties = Properties()
-        if (localPropertiesFile.exists()) {
-            properties.load(FileInputStream(localPropertiesFile))
-        }
-        val mapsApiKey = properties.getProperty("MAPS_API_KEY") ?: ""
-        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-
-        // Also store in BuildConfig for programmatic access (will be obfuscated by ProGuard)
-        buildConfigField("String", "MAPS_API_KEY", "\"${mapsApiKey}\"")
+        manifestPlaceholders["MAPS_API_KEY"] = secret("MAPS_API_KEY")
     }
 
     buildTypes {
