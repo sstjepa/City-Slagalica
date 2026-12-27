@@ -21,6 +21,26 @@ class RulesTest {
     }
 
     @Test
+    fun `accepts passwords that follow the Firebase policy`() {
+        for (password in listOf("Slagalica1!", "aB3-aB3-", "Moja Šifra 1_")) {
+            assertEquals(password, emptyList<String>(), missingPasswordRules(password))
+        }
+    }
+
+    @Test
+    fun `says exactly what a password is missing`() {
+        assertEquals(5, missingPasswordRules("").size)
+        assertEquals(listOf("najmanje 8 znakova"), missingPasswordRules("Slag1!"))
+        assertEquals(listOf("veliko slovo (A-Z)"), missingPasswordRules("slagalica1!"))
+        assertEquals(listOf("veliko slovo (A-Z)"), missingPasswordRules("Šifra123!"))
+        assertEquals(listOf("malo slovo (a-z)"), missingPasswordRules("SLAGALICA1!"))
+        assertEquals(listOf("broj"), missingPasswordRules("Slagalica!"))
+        for (password in listOf("Slagalica1", "Slagalica1+", "Slagalica1=", "Slagalica 1")) {
+            assertEquals(password, listOf("specijalni znak (npr. ! ? @ #)"), missingPasswordRules(password))
+        }
+    }
+
+    @Test
     fun `distance matches a known value`() {
         // Trg Republike to Kalemegdan (Pobednik) is about 1.2 km
         val meters = distanceMeters(GeoPoint(44.8163, 20.4602), GeoPoint(44.8230, 20.4476))
