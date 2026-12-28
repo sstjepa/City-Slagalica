@@ -100,7 +100,7 @@ exports.addPoi = onCall(async (request) => {
   return { id: poiRef.id };
 });
 
-/** Returns { result: "CORRECT" | "WRONG" | "ALREADY_ANSWERED" }. */
+/** Returns { result: "CORRECT" | "WRONG" | "ALREADY_ANSWERED" }. The author knows the answer, so only the others can play. */
 exports.answerQuiz = onCall(async (request) => {
   const uid = requireUid(request);
   const poiId = text(request.data, "poiId", 100);
@@ -114,6 +114,7 @@ exports.answerQuiz = onCall(async (request) => {
     const [poi, quiz, user] = await tx.getAll(poiRef, quizRef, userRef);
     if (!poi.exists || !quiz.exists) throw new HttpsError("not-found", "Lokacija ne postoji");
     if (!user.exists) throw new HttpsError("failed-precondition", "Profil ne postoji");
+    if (poi.get("authorUid") === uid) throw new HttpsError("permission-denied", "Ovo je vaše mesto");
     if (poi.get("answeredBy").includes(uid)) return "ALREADY_ANSWERED";
     if (!isCorrectAnswer(quiz.get("answer"), answer)) return "WRONG";
     tx.update(poiRef, { answeredBy: FieldValue.arrayUnion(uid), lastInteractionAt: Date.now() });

@@ -233,7 +233,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
             onMapClick = { selectedId = null }
         ) {
             PlaceMarkers(
-                items = remember(filteredPois, uid) { filteredPois.map { PlaceItem(it, isSolved = uid in it.answeredBy) } },
+                items = remember(filteredPois, uid) { filteredPois.map { PlaceItem(it, it.stateFor(uid)) } },
                 icons = icons,
                 onPlaceClick = { place ->
                     camera.projection?.toScreenLocation(place.position)?.let {
@@ -296,7 +296,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                         distance = myLocation?.let {
                             distanceMeters(GeoPoint(it.latitude, it.longitude), GeoPoint(poi.lat, poi.lng))
                         },
-                        isSolved = uid in poi.answeredBy,
+                        state = poi.stateFor(uid),
                         onUnlocked = { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) },
                         onAnswer = { showQuiz = true },
                         onClose = { selectedId = null },

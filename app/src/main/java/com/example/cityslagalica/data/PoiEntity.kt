@@ -12,6 +12,7 @@ data class PoiEntity(
     val lat: Double = 0.0,
     val lng: Double = 0.0,
     val author: String = "",
+    val authorUid: String = "",
     val category: String = "general",
     val quizQuestion: String = "",
     val imageUrl: String = "",
@@ -20,4 +21,13 @@ data class PoiEntity(
     val lastInteractionAt: Long = System.currentTimeMillis(),
     val scoreValue: Int = 10,
     val answeredBy: List<String> = emptyList()
-)
+) {
+    fun stateFor(uid: String?) = when {
+        uid in answeredBy -> PlaceState.SOLVED
+        uid == authorUid -> PlaceState.OWN
+        else -> PlaceState.UNSOLVED
+    }
+}
+
+/** Šta je mesto jednom igraču. Na pitanje o svom mestu autor ne odgovara, jer zna odgovor. */
+enum class PlaceState { UNSOLVED, SOLVED, OWN }

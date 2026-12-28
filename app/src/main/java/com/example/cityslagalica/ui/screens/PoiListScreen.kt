@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.ui.components.ContentMaxWidth
@@ -106,7 +107,7 @@ fun PoiListScreen(viewModel: AppViewModel, bottomPadding: Dp, onAddPlace: () -> 
             itemsIndexed(places.orEmpty(), key = { _, place -> place.poi.firestoreId }) { index, (poi, distance) ->
                 PlaceRow(
                     poi, distance,
-                    isSolved = uid in poi.answeredBy,
+                    state = poi.stateFor(uid),
                     onClick = { openId = poi.firestoreId },
                     modifier = Modifier.staggered(index, isEntering).animateItem()
                 )
@@ -137,7 +138,7 @@ fun PoiListScreen(viewModel: AppViewModel, bottomPadding: Dp, onAddPlace: () -> 
             PlaceDetails(
                 poi = poi,
                 distance = distance,
-                isSolved = uid in poi.answeredBy,
+                state = poi.stateFor(uid),
                 onUnlocked = { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) },
                 onAnswer = {
                     openId = null
@@ -155,7 +156,7 @@ private val PHOTO_SIZE = 60.dp
 private val ROW_HEIGHT = 80.dp
 
 @Composable
-private fun PlaceRow(poi: PoiEntity, distance: String?, isSolved: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun PlaceRow(poi: PoiEntity, distance: String?, state: PlaceState, onClick: () -> Unit, modifier: Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).padding(horizontal = ScreenMargin, vertical = 10.dp),
@@ -174,7 +175,7 @@ private fun PlaceRow(poi: PoiEntity, distance: String?, isSolved: Boolean, onCli
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            PieceMark(isSolved)
+            PieceMark(state)
         }
         Hairline(Modifier.padding(start = ScreenMargin + PHOTO_SIZE + 14.dp, end = ScreenMargin)) // ispod teksta i ikone
     }

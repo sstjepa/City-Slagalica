@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.res.ResourcesCompat
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.ui.components.drawPieceMark
 import com.google.android.gms.maps.GoogleMap
@@ -31,7 +32,7 @@ import com.google.maps.android.clustering.ClusterItem
 import com.google.maps.android.clustering.ClusterManager
 import com.google.maps.android.clustering.view.DefaultClusterRenderer
 
-data class PlaceItem(val poi: PoiEntity, val isSolved: Boolean) : ClusterItem {
+data class PlaceItem(val poi: PoiEntity, val state: PlaceState) : ClusterItem {
     override val position = LatLng(poi.lat, poi.lng)
     override val title: String = poi.title
     override val snippet: String? = null
@@ -42,9 +43,11 @@ data class PlaceItem(val poi: PoiEntity, val isSolved: Boolean) : ClusterItem {
 class MarkerIcons(private val context: Context, private val accent: Color, private val inside: Color) {
     private val density = Density(context)
     private val numbers = mutableMapOf<String, BitmapDescriptor>()
+    private val places = mutableMapOf<PlaceState, BitmapDescriptor>()
 
-    val unsolved by lazy { icon(42f) { drawPieceMark(false, accent, inside, stroke = 2.5f.dpToPx()) } }
-    val solved by lazy { icon(38f) { drawPieceMark(true, accent, inside, stroke = 2.5f.dpToPx()) } }
+    fun place(state: PlaceState) = places.getOrPut(state) {
+        icon(if (state == PlaceState.UNSOLVED) 42f else 38f) { drawPieceMark(state, accent, inside, stroke = 2.5f.dpToPx()) }
+    }
 
     /** Grupa mesta, sa brojem. */
     fun cluster(count: Int) = numbers.getOrPut("$count") { circle("$count", fill = accent, content = inside) }
@@ -84,13 +87,11 @@ class PlaceRenderer(
     manager: ClusterManager<PlaceItem>,
     private val icons: MarkerIcons
 ) : DefaultClusterRenderer<PlaceItem>(context, map, manager) {
-    private fun icon(item: PlaceItem) = if (item.isSolved) icons.solved else icons.unsolved
-
     override fun onBeforeClusterItemRendered(item: PlaceItem, markerOptions: MarkerOptions) {
-        markerOptions.icon(icon(item)).anchor(.5f, .5f).title(item.title)
+        markerOptions.icon(icons.place(item.state)).anchor(.5f, .5f).title(item.title)
     }
 
-    override fun onClusterItemUpdated(item: PlaceItem, marker: Marker) = marker.setIcon(icon(item))
+    override fun onClusterItemUpdated(item: PlaceItem, marker: Marker) = marker.setIcon(icons.place(item.state))
 
     override fun onBeforeClusterRendered(cluster: Cluster<PlaceItem>, markerOptions: MarkerOptions) {
         markerOptions.icon(icons.cluster(cluster.size)).anchor(.5f, .5f).contentDescription("Grupa mesta: ${cluster.size}")

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.util.decodePreview
 import kotlinx.coroutines.delay
@@ -84,14 +85,15 @@ data class PieceShape(val edges: PieceEdges = SinglePiece) : Shape {
     }
 }
 
-/** Pun deo znači da pitanje čeka, a deo sa kvačicom da je rešeno. */
-fun DrawScope.drawPieceMark(solved: Boolean, accent: Color, inside: Color, stroke: Float) {
+/** Pun deo znači da pitanje čeka, deo sa kvačicom da je rešeno, a prazan da je mesto vaše. */
+fun DrawScope.drawPieceMark(state: PlaceState, accent: Color, inside: Color, stroke: Float) {
     val body = (size.minDimension - stroke) / (1 + TAB)
     val top = TAB * body + stroke / 2
     val piece = Path().apply { addPiece(stroke / 2, top, body, SinglePiece) }
-    drawPath(piece, if (solved) inside else accent)
-    drawPath(piece, if (solved) accent else inside, style = Stroke(stroke, join = StrokeJoin.Round))
-    if (solved) {
+    val isWaiting = state == PlaceState.UNSOLVED
+    drawPath(piece, if (isWaiting) accent else inside)
+    drawPath(piece, if (isWaiting) inside else accent, style = Stroke(stroke, join = StrokeJoin.Round))
+    if (state == PlaceState.SOLVED) {
         val check = Path().apply {
             moveTo(stroke / 2 + .32f * body, top + .53f * body)
             lineTo(stroke / 2 + .46f * body, top + .67f * body)
@@ -102,15 +104,16 @@ fun DrawScope.drawPieceMark(solved: Boolean, accent: Color, inside: Color, strok
 }
 
 @Composable
-fun PieceMark(solved: Boolean, modifier: Modifier = Modifier, size: Dp = 26.dp) {
+fun PieceMark(state: PlaceState, modifier: Modifier = Modifier, size: Dp = 26.dp) {
     val accent = MaterialTheme.colorScheme.primary
     val inside = MaterialTheme.colorScheme.background
-    Canvas(
-        modifier
-            .size(size)
-            .clearAndSetSemantics { contentDescription = if (solved) "Rešeno" else "Nije rešeno" }
-    ) {
-        drawPieceMark(solved, accent, inside, stroke = 1.75.dp.toPx())
+    val description = when (state) {
+        PlaceState.UNSOLVED -> "Nije rešeno"
+        PlaceState.SOLVED -> "Rešeno"
+        PlaceState.OWN -> "Vaše mesto"
+    }
+    Canvas(modifier.size(size).clearAndSetSemantics { contentDescription = description }) {
+        drawPieceMark(state, accent, inside, stroke = 1.75.dp.toPx())
     }
 }
 

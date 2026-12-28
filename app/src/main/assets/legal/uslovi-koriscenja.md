@@ -10,7 +10,7 @@ Nalog možete da napravite ako imate bar 15 godina. Upišite ispravan email, jer
 
 ## Igra i poeni
 
-Poeni se dobijaju za nova mesta i tačne odgovore. Nemaju novčanu vrednost i ne mogu da se zamene ili prenesu. Nije dozvoljeno varanje: lažna lokacija, više naloga jedne osobe, automatski odgovori ili zaobilaženje zaštite aplikacije. Poene dobijene varanjem možemo da poništimo.
+Poeni se dobijaju za nova mesta i tačne odgovore na pitanja drugih igrača. Nemaju novčanu vrednost i ne mogu da se zamene ili prenesu. Nije dozvoljeno varanje: lažna lokacija, više naloga jedne osobe, automatski odgovori ili zaobilaženje zaštite aplikacije. Poene dobijene varanjem možemo da poništimo.
 
 ## Bezbednost na ulici
 

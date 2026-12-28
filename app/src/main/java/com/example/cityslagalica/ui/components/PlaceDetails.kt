@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
@@ -40,7 +41,7 @@ import java.util.Locale
 fun PlaceDetails(
     poi: PoiEntity,
     distance: Double?,
-    isSolved: Boolean,
+    state: PlaceState,
     onUnlocked: () -> Unit,
     onAnswer: () -> Unit,
     onClose: () -> Unit,
@@ -104,21 +105,24 @@ fun PlaceDetails(
 
         val action = Modifier.padding(top = 16.dp)
         when {
-            isSolved -> Row(
+            state == PlaceState.SOLVED -> Row(
                 action.height(50.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PieceMark(solved = true)
+                PieceMark(state)
                 Text("Pitanje je rešeno", style = MaterialTheme.typography.titleMedium)
             }
-            distance != null && distance <= QUIZ_UNLOCK_METERS -> {
+            state == PlaceState.UNSOLVED && distance != null && distance <= QUIZ_UNLOCK_METERS -> {
                 LaunchedEffect(poi.firestoreId) { onUnlocked() }
                 PrimaryButton("Odgovori na pitanje", onAnswer, action)
             }
             else -> Text(
-                if (distance == null) "Čeka se GPS signal"
-                else "Pitanje se otključava na ${QUIZ_UNLOCK_METERS.toInt()}\u00A0m od mesta",
+                when {
+                    state == PlaceState.OWN -> "Vaše mesto, pitanje je za druge igrače"
+                    distance == null -> "Čeka se GPS signal"
+                    else -> "Pitanje se otključava na ${QUIZ_UNLOCK_METERS.toInt()}\u00A0m od mesta"
+                },
                 action.padding(bottom = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -117,6 +117,17 @@ test("adding a place and answering its quiz gives points exactly once", async ()
   await rejects(guest.call("answerQuiz", { poiId: "nema", answer: "x" }), "not-found");
 });
 
+test("the author gets no points for the question about their own place", async () => {
+  const author = await playerWithProfile();
+  const { id } = await author.call("addPoi", place);
+  for (const answer of [place.quizAnswer, "Miloš"]) {
+    await rejects(author.call("answerQuiz", { poiId: id, answer }), "permission-denied");
+  }
+  const { points, quizzesCompleted } = await user(author.uid);
+  assert.deepEqual([points, quizzesCompleted], [5, 0]);
+  assert.deepEqual((await db.doc(`pois/${id}`).get()).get("answeredBy"), []);
+});
+
 test("addPoi rejects missing text and impossible coordinates", async () => {
   const p = await playerWithProfile();
   await rejects(p.call("addPoi", { ...place, title: " " }), "invalid-argument");
@@ -126,12 +137,12 @@ test("addPoi rejects missing text and impossible coordinates", async () => {
 });
 
 test("deleting an account removes everything about the player but keeps the places", async () => {
-  const [leaving, staying] = [await playerWithProfile(), await playerWithProfile()];
+  const [leaving, staying, third] = [await playerWithProfile(), await playerWithProfile(), await playerWithProfile()];
   const own = await leaving.call("addPoi", place);
   const foreign = await staying.call("addPoi", place);
+  await staying.call("answerQuiz", { poiId: own.id, answer: "Knez" });
+  for (const p of [leaving, third]) await p.call("answerQuiz", { poiId: foreign.id, answer: "Knez" });
   for (const p of [leaving, staying]) {
-    await p.call("answerQuiz", { poiId: own.id, answer: "Knez" });
-    await p.call("answerQuiz", { poiId: foreign.id, answer: "Knez" });
     await db.doc(`user_locations/${p.uid}`).set({ latitude: 1 });
   }
   const photos = [`user_photos/${leaving.uid}/profile.jpg`, `user_photos/${leaving.username}.jpg`, `user_photos/${staying.uid}/profile.jpg`,
@@ -151,9 +162,9 @@ test("deleting an account removes everything about the player but keeps the plac
   assert.equal(ownPlace.author, "Obrisan igrač");
   assert.equal(ownPlace.authorUid, "");
   assert.equal(ownPlace.title, place.title);
-  assert.deepEqual([ownPlace.answeredBy, foreignPlace.answeredBy], [[staying.uid], [staying.uid]]);
+  assert.deepEqual([ownPlace.answeredBy, foreignPlace.answeredBy], [[staying.uid], [third.uid]]);
   assert.equal(foreignPlace.author, staying.username);
-  assert.equal((await user(staying.uid)).points, 25);
+  assert.equal((await user(staying.uid)).points, 15);
   assert.ok((await db.doc(`user_locations/${staying.uid}`).get()).exists);
   await adminAuth(admin).getUser(staying.uid);
 

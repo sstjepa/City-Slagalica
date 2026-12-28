@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cityslagalica.BuildConfig
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.ui.components.AccentSwitch
 import com.example.cityslagalica.ui.components.Avatar
@@ -122,7 +123,7 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                     TextLink("Izmeni", onClick = { showEdit = true })
                 }
 
-                val places = pois.orEmpty()
+                val places = pois.orEmpty().filter { it.stateFor(user.uid) != PlaceState.OWN } // na svoja pitanja ne odgovara
                 if (places.isNotEmpty()) Group {
                     Row(Modifier.padding(16.dp)) {
                         Text("Vaša slagalica", Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleLarge)
@@ -166,7 +167,7 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                 }
 
                 Group {
-                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5\u00A0poena, a tačan odgovor 10. Rang lista se menja odmah.")
+                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5\u00A0poena, a tačan odgovor na pitanje drugog igrača 10.")
                 }
 
                 Group {

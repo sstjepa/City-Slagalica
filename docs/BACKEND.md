@@ -12,6 +12,10 @@ Telefon ne upisuje poene, lokacije ni korisnička imena. To rade funkcije u `fun
 | `user_locations/{uid}` | poslednja lokacija | prijavljeni | vlasnik |
 | Storage `user_photos/{uid}/`, `poi_photos/{uid}/` | JPEG do 3 MB | prijavljeni | vlasnik |
 
+## Poeni
+
+Novo mesto donosi 5 poena, a tačan odgovor 10, jednom po mestu. Autor zna odgovor, pa `answerQuiz` odbija njegove odgovore na pitanje o sopstvenom mestu (`permission-denied`).
+
 ## Brisanje naloga
 
 Funkcija `deleteAccount` briše nalog za prijavu, `users/{uid}`, privatni profil, korisničko ime, lokaciju, profilnu fotografiju i uid iz `answeredBy`. Mesta koja je igrač dodao ostaju, sa autorom „Obrisan igrač" i praznim `authorUid`, a ostaju i njihove fotografije. Radi samo uz `{ confirm: true }`, jer aplikacija praznim zahtevom budi funkcije.

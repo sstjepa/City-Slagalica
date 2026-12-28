@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import com.example.cityslagalica.MainActivity
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.QUIZ_UNLOCK_METERS
@@ -49,7 +50,7 @@ object NotificationHelper {
         if (pois.isEmpty() || !hasNotificationPermission(context)) return
 
         val me = GeoPoint(location.latitude, location.longitude)
-        val unsolved = pois.filter { uid !in it.answeredBy }.associateBy { it.firestoreId }
+        val unsolved = pois.filter { it.stateFor(uid) == PlaceState.UNSOLVED }.associateBy { it.firestoreId }
         val distances = unsolved.mapValues { (_, poi) -> distanceMeters(me, GeoPoint(poi.lat, poi.lng)) }
 
         val before = prefs(context).getStringSet(NOTIFIED_POIS_KEY, null).orEmpty()
