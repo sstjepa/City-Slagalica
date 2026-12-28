@@ -3,8 +3,6 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { initializeApp: initAdmin } = require("firebase-admin/app");
 const { getAuth: adminAuth } = require("firebase-admin/auth");
 const { getFirestore: adminFirestore } = require("firebase-admin/firestore");
@@ -15,13 +13,12 @@ const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = require
 const { getFunctions, connectFunctionsEmulator, httpsCallable } = require("firebase/functions");
 const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } = require("firebase/firestore");
 const { ref, uploadBytes } = require("firebase/storage");
-const { migrate } = require("../scripts/migrate");
 
 const projectId = process.env.GCLOUD_PROJECT;
 const admin = initAdmin({ projectId });
 const db = adminFirestore(admin);
 const bucket = JSON.parse(process.env.FIREBASE_CONFIG ?? "{}").storageBucket ?? `${projectId}.appspot.com`;
-const root = path.join(__dirname, "../..");
+const root = `${__dirname}/../..`;
 const apps = [];
 let env;
 
@@ -222,75 +219,4 @@ test("rules: photos only into the player's own folder, small JPEGs only", async 
   await assertFails(uploadBytes(ref(storage, "user_photos/ja/a.html"), small, { contentType: "text/html" }));
   await assertFails(uploadBytes(ref(storage, "user_photos/ja/b.jpg"), new Uint8Array(3 * 1024 * 1024 + 1), jpeg));
   await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), "user_photos/ja/a.jpg"), small, jpeg));
-});
-
-test("migration keeps points and hides private data", async () => {
-  await env.clearFirestore();
-  const auth = adminAuth(admin);
-  const pera = await auth.createUser({ email: `${unique("x")}@x.rs`, displayName: "pera" });
-  await auth.createUser({ email: `${unique("x")}@x.rs`, displayName: "duplo" });
-  await new Promise((resolve) => setTimeout(resolve, 1100)); // creation time is in whole seconds
-  const newest = await auth.createUser({ email: `${unique("x")}@x.rs`, displayName: "duplo" });
-  await db.doc("users/duplo").set({ username: "duplo", points: 1 });
-  const test_ = await auth.createUser({ email: "test@x.rs" }); // no display name, matched by email
-  const old = { firstName: "Pera", lastName: "Perić", phoneNumber: "060", photoUrl: "https://slika" };
-  await db.doc("users/pera").set({ ...old, username: "pera", points: 70, poisAdded: 3, quizzesCompleted: 4 });
-  await db.doc("users/test").set({ username: "test", points: 0 });
-  await db.doc("users/duh").set({ ...old, username: "duh", points: 5 }); // its account no longer exists
-  await db.doc("pois/a").set({ title: "Muzej", author: "pera", quizAnswer: "4", scoreValue: 10, answeredBy: ["test", "duh"], lat: 1.5 });
-  await db.doc(`user_locations/${pera.uid}`).set({ latitude: 1 });
-
-  const backupFile = path.join(os.tmpdir(), `${unique("backup")}.json`);
-  const output = [];
-  const run = (apply) => migrate({ db, auth, apply, backupFile, log: (line) => output.push(line) });
-  await run(false);
-  assert.ok((await db.doc("users/pera").get()).exists, "dry run must not change anything");
-  assert.ok(output.some((line) => line.startsWith('CHECK  2 accounts are named "duplo"')));
-  await run(true);
-
-  assert.equal((await user(newest.uid)).username, "duplo");
-  assert.deepEqual(await user(pera.uid), { username: "pera", points: 70, poisAdded: 3, quizzesCompleted: 4, photoUrl: "https://slika" });
-  assert.deepEqual((await db.doc(`users/${pera.uid}/private/profile`).get()).data(), { firstName: "Pera", lastName: "Perić", phoneNumber: "060" });
-  assert.equal((await user(test_.uid)).username, "test");
-  assert.equal((await db.doc("usernames/pera").get()).get("uid"), pera.uid);
-  assert.deepEqual((await db.collection("users").get()).docs.map((d) => d.id).sort(), [pera.uid, test_.uid, newest.uid].sort());
-  assert.equal((await db.doc("legacy_users/duh").get()).get("points"), 5);
-  const poi = (await db.doc("pois/a").get()).data();
-  assert.deepEqual(poi, { title: "Muzej", author: "pera", authorUid: pera.uid, scoreValue: 10, answeredBy: [test_.uid], lat: 1.5 });
-  assert.equal((await db.doc("pois/a/private/quiz").get()).get("answer"), "4");
-  assert.equal((await db.collection("user_locations").get()).size, 0);
-  assert.equal(JSON.parse(fs.readFileSync(backupFile)).users.pera.points, 70);
-
-  const log = [];
-  await migrate({ db, auth, apply: true, backupFile, log: (line) => log.push(line) });
-  assert.deepEqual(log, ["Nothing to do."], "a second run must be harmless");
-  fs.unlinkSync(backupFile);
-});
-
-test("an interrupted migration can be started again without losing who did what", async () => {
-  await env.clearFirestore();
-  const { uid } = await adminAuth(admin).createUser({ email: `${unique("x")}@x.rs`, displayName: "zika" });
-  await db.doc("users/zika").set({ username: "zika", points: 15 });
-  await db.doc("pois/a").set({ title: "Muzej", author: "zika", quizAnswer: "4", answeredBy: ["zika"] });
-
-  const backupFile = path.join(os.tmpdir(), `${unique("backup")}.json`);
-  let batches = 0;
-  const failing = {
-    collection: (name) => db.collection(name),
-    doc: (name) => db.doc(name),
-    batch: () => {
-      if (batches++ === 1) throw new Error("connection lost");
-      return db.batch();
-    },
-  };
-  const options = { auth: adminAuth(admin), apply: true, log: () => {} };
-  await assert.rejects(migrate({ ...options, db: failing, backupFile }), /connection lost/);
-  assert.equal((await user(uid)).points, 15, "the first step was saved");
-  await migrate({ ...options, db, backupFile: `${backupFile}.2` });
-
-  const poi = (await db.doc("pois/a").get()).data();
-  assert.equal(poi.authorUid, uid);
-  assert.deepEqual(poi.answeredBy, [uid]);
-  assert.equal((await user(uid)).points, 15);
-  [backupFile, `${backupFile}.2`].forEach((file) => fs.unlinkSync(file));
 });

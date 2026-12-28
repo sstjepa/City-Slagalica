@@ -1,6 +1,5 @@
 *.iml
 .gradle
-/local.properties
 /.idea/
 .DS_Store
 /build
@@ -18,4 +17,3 @@ secrets.properties
 # Firebase
 node_modules
 *-debug.log
-migration-backup-*.json

@@ -4,8 +4,7 @@
   "main": "index.js",
   "engines": { "node": "24" },
   "scripts": {
-    "test": "cd .. && npx firebase-tools@14 emulators:exec --project demo-city --only auth,firestore,functions,storage \"node --test functions/test/*.test.js\"",
-    "migrate": "node scripts/migrate.js"
+    "test": "cd .. && npx firebase-tools@14 emulators:exec --project demo-city --only auth,firestore,functions,storage \"node --test functions/test/*.test.js\""
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",
