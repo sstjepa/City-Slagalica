@@ -95,11 +95,10 @@ fun PlaceDetails(
                 onTextLayout = { if (!showAll) isCut = it.hasVisualOverflow }
             )
             if (isCut && !showAll) TextLink("Ceo opis", onClick = { showAll = true })
-            Text(
+            QuietText(
                 "${poi.author}, ${formatDate(poi.createdAt)}",
                 Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -117,15 +116,13 @@ fun PlaceDetails(
                 LaunchedEffect(poi.firestoreId) { onUnlocked() }
                 PrimaryButton("Odgovori na pitanje", onAnswer, action)
             }
-            else -> Text(
+            else -> QuietText(
                 when {
                     state == PlaceState.OWN -> "Vaše mesto, pitanje je za druge igrače"
                     distance == null -> "Čeka se GPS signal"
                     else -> "Pitanje se otključava na ${QUIZ_UNLOCK_METERS.toInt()}\u00A0m od mesta"
                 },
-                action.padding(bottom = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                action.padding(bottom = 4.dp)
             )
         }
     }

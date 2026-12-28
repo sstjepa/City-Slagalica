@@ -69,11 +69,10 @@ fun FieldRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            Text(
+            QuietText(
                 label,
                 Modifier.clearAndSetSemantics { }, // čita se uz samo polje
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
             PlainTextField(
                 value, onValueChange, label, example,

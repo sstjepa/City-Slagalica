@@ -2,9 +2,10 @@
 
 package com.example.cityslagalica
 
-import android.Manifest
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,36 +15,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import com.example.cityslagalica.notification.NotificationHelper
 import com.example.cityslagalica.ui.AppNavHost
 import com.example.cityslagalica.ui.theme.CityTheme
+import com.example.cityslagalica.util.hasPermission
 import com.example.cityslagalica.viewmodel.AppViewModel
-import com.example.cityslagalica.viewmodel.AppViewModelFactory
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: AppViewModel by viewModels { AppViewModelFactory(applicationContext) }
+    private val viewModel: AppViewModel by viewModels()
+    private var couldExplainBeforeRequest = false
 
-    private val requestPermissionLauncher =
+    private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            val fine = granted[Manifest.permission.ACCESS_FINE_LOCATION] == true
-            val coarse = granted[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                granted[Manifest.permission.POST_NOTIFICATIONS] == true
-            } else {
-                true
-            }
-
-            viewModel.onLocationPermissionResult(fine || coarse)
-            viewModel.onNotificationPermissionResult(notification)
-
             // Trajno odbijena dozvola: sistem više ne prikazuje dijalog, ostaju samo podešavanja
-            val missing = granted.filterValues { !it }.keys - Manifest.permission.ACCESS_FINE_LOCATION
+            val missing = granted.filterValues { !it }.keys - ACCESS_FINE_LOCATION
             if (missing.isNotEmpty() && !couldExplainBeforeRequest && missing.none(::shouldShowRequestPermissionRationale)) {
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
@@ -51,52 +40,42 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    private var couldExplainBeforeRequest = false
+    private fun askPermissions() {
+        val permissions = listOfNotNull(
+            ACCESS_FINE_LOCATION,
+            ACCESS_COARSE_LOCATION,
+            POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
+        )
+        couldExplainBeforeRequest = permissions.any(::shouldShowRequestPermissionRationale)
+        permissionRequest.launch(permissions.toTypedArray())
+    }
 
-    // I posle povratka iz podešavanja, gde korisnik može da promeni dozvole
+    // I posle dijaloga za dozvole i povratka iz podešavanja, gde korisnik može da ih promeni
     override fun onResume() {
         super.onResume()
-        val hasLocation = listOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ).any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-        viewModel.onLocationPermissionResult(hasLocation)
-        viewModel.onNotificationPermissionResult(NotificationHelper.hasNotificationPermission(this))
+        viewModel.onAppVisible(
+            canUseLocation = hasPermission(ACCESS_FINE_LOCATION) || hasPermission(ACCESS_COARSE_LOCATION),
+            canNotify = NotificationHelper.canNotify(this)
+        )
     }
 
     override fun onStop() {
         super.onStop()
-        viewModel.stopLocationUpdates()
+        viewModel.onAppHidden()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false // traka sa karticama već ima svoju pozadinu
         }
-
         NotificationHelper.createNotificationChannel(this)
 
         setContent {
             CityTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.fillMaxSize()) {
-                        AppNavHost(viewModel = viewModel,
-                            askLocationPermission = {
-                                val permissions = mutableListOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                couldExplainBeforeRequest = permissions.any(::shouldShowRequestPermissionRationale)
-                                requestPermissionLauncher.launch(permissions.toTypedArray())
-                            }
-                        )
-                    }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppNavHost(viewModel, ::askPermissions)
                 }
             }
         }

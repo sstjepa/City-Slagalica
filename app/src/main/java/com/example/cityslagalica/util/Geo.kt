@@ -2,26 +2,26 @@
 
 package com.example.cityslagalica.util
 
+import android.location.Location
+import com.example.cityslagalica.data.PoiEntity
 import java.util.Locale
-import kotlin.math.*
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 data class GeoPoint(val lat: Double, val lng: Double)
 
-fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
-    val R = 6371000.0
-    val dLat = Math.toRadians(b.lat - a.lat)
-    val dLon = Math.toRadians(b.lng - a.lng)
-    val lat1 = Math.toRadians(a.lat)
-    val lat2 = Math.toRadians(b.lat)
-    val sinDlat = sin(dLat/2)
-    val sinDlon = sin(dLon/2)
-    val h = sinDlat * sinDlat + cos(lat1) * cos(lat2) * sinDlon * sinDlon
-    val c = 2 * atan2(sqrt(h), sqrt(1-h))
-    return R * c
-}
+val PoiEntity.point get() = GeoPoint(lat, lng)
+val Location.point get() = GeoPoint(latitude, longitude)
 
-fun withinRadius(center: GeoPoint, point: GeoPoint, radiusMeters: Double): Boolean =
-    distanceMeters(center, point) <= radiusMeters
+fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
+    fun halfSineSquared(degrees: Double) = sin(Math.toRadians(degrees) / 2).pow(2)
+    val h = halfSineSquared(b.lat - a.lat) +
+        cos(Math.toRadians(a.lat)) * cos(Math.toRadians(b.lat)) * halfSineSquared(b.lng - a.lng)
+    return 2 * 6_371_000 * asin(sqrt(h))
+}
 
 /** "34 m" ili "1,3 km". Razmak je neprelomiv, da jedinica ne ostane sama u novom redu. */
 fun formatDistance(meters: Double): String =

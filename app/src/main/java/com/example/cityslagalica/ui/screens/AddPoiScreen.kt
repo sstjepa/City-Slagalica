@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,24 +36,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.PoiEntity
 import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.ui.components.ComboFieldRow
-import com.example.cityslagalica.ui.components.ContentMaxWidth
 import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.MessageSlot
 import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.QuietText
 import com.example.cityslagalica.ui.components.RowDivider
-import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.ScreenSurface
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
+import com.example.cityslagalica.ui.components.screenContent
 import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.viewmodel.AppViewModel
 import kotlinx.coroutines.flow.map
 
 @Composable
 fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String) -> Unit) {
-    val categories by viewModel.uniqueCategories.collectAsState()
+    val categories by viewModel.categories.collectAsState()
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
@@ -75,11 +73,7 @@ fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String
     ScreenSurface {
         Box(Modifier.imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = ScreenMargin, end = ScreenMargin, top = 24.dp, bottom = bottomPadding),
+                Modifier.screenContent(bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Column {
@@ -131,44 +125,31 @@ fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String
                 }
 
                 Column {
-                    Text(
+                    QuietText(
                         "Fotografija nije obavezna. Novo mesto donosi 5\u00A0poena.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                     MessageSlot(error)
                     val hasLocation by remember { viewModel.myLocation.map { it != null } }.collectAsState(false)
                     PrimaryButton(
                         text = "Dodaj mesto",
                         onClick = {
-                            val location = viewModel.myLocation.value ?: return@PrimaryButton
+                            val here = viewModel.myLocation.value ?: return@PrimaryButton
+                            val poi = PoiEntity(
+                                title = title.trim(),
+                                description = description.trim(),
+                                lat = here.latitude,
+                                lng = here.longitude,
+                                category = category.trim().ifBlank { "opšte" },
+                                quizQuestion = question.trim()
+                            )
                             isSubmitting = true
                             error = null
-                            viewModel.addPoi(
-                                title = title,
-                                description = description,
-                                lat = location.latitude,
-                                lng = location.longitude,
-                                category = category,
-                                question = question,
-                                answer = answer,
-                                imageUri = photo,
-                                onResult = { success, message ->
-                                    isSubmitting = false
-                                    if (success) {
-                                        val added = title.trim()
-                                        title = ""
-                                        description = ""
-                                        category = ""
-                                        question = ""
-                                        answer = ""
-                                        photo = null
-                                        onPoiAdded(added)
-                                    } else {
-                                        error = message
-                                    }
-                                }
-                            )
+                            viewModel.addPoi(poi, answer.trim(), photo) { success, message ->
+                                isSubmitting = false
+                                error = message
+                                if (success) onPoiAdded(poi.title)
+                            }
                         },
                         enabled = hasLocation && listOf(title, description, question, answer).all { it.isNotBlank() },
                         pendingText = if (photo == null) "Dodaje se mesto" else "Šalje se fotografija",
@@ -184,10 +165,9 @@ fun AddPoiScreen(viewModel: AppViewModel, bottomPadding: Dp, onPoiAdded: (String
 @Composable
 private fun LocationNote(viewModel: AppViewModel) {
     val myLocation by viewModel.myLocation.collectAsState()
-    Text(
+    QuietText(
         myLocation?.let { "Biće dodato tamo gde stojite, uz tačnost od ${it.accuracy.toInt()}\u00A0m" } ?: "Čeka se GPS signal",
         Modifier.padding(top = 4.dp),
-        style = MaterialTheme.typography.bodyMedium.tabular(),
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        style = MaterialTheme.typography.bodyMedium.tabular()
     )
 }

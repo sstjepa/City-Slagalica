@@ -11,3 +11,5 @@ data class UserLocationEntity(
     val accuracy: Float = 0f
 )
 
+/** Starija lokacija se ne prikazuje drugima. */
+const val LOCATION_LIFETIME_MS = 5 * 60 * 1000

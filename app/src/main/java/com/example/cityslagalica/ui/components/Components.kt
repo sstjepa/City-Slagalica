@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,14 +38,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -61,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -100,6 +109,15 @@ private fun Modifier.pressScale(isDown: Boolean): Modifier {
     }
 }
 
+/** Sporedan tekst, tiši od glavnog. */
+@Composable
+fun QuietText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    textAlign: TextAlign? = null
+) = Text(text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, textAlign = textAlign, style = style)
+
 /** Tekst koji nikad ne prelazi u drugi red. Kad ne može da stane, smanji se. */
 @Composable
 fun OneLineText(
@@ -125,9 +143,10 @@ fun PrimaryButton(
     enabled: Boolean = true,
     pendingText: String = text,
     isPending: Boolean = false
-) = with(MaterialTheme.colorScheme) {
-    FilledButton(text, onClick, modifier.fillMaxWidth(), enabled, pendingText, isPending, primaryContainer, onPrimaryContainer)
-}
+) = Capsule(
+    onClick, isPending, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+    modifier.fillMaxWidth(), enabled
+) { OneLineText(if (isPending) pendingText else text) }
 
 /** Crveno dugme, samo za ono što trajno briše. */
 @Composable
@@ -137,24 +156,36 @@ fun DeleteButton(
     modifier: Modifier = Modifier,
     pendingText: String = text,
     isPending: Boolean = false
-) = with(MaterialTheme.colorScheme) {
-    FilledButton(text, onClick, modifier, true, pendingText, isPending, errorContainer, onErrorContainer)
+) = Capsule(
+    onClick, isPending, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, modifier
+) { OneLineText(if (isPending) pendingText else text) }
+
+@Composable
+fun GoogleButton(onClick: () -> Unit, isPending: Boolean) = with(MaterialTheme.colorScheme) {
+    Capsule(
+        onClick, isPending, if (isPending) surfaceVariant else surface, onSurface, Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, outline),
+        contentPadding = PaddingValues(start = 21.dp, end = 24.dp) // ikonica je lakša od teksta, pa joj treba manje mesta
+    ) {
+        Icon(painterResource(R.drawable.ic_google), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified)
+        OneLineText(if (isPending) "Otvara se Google prijava" else "Nastavi sa Google nalogom", Modifier.padding(start = 10.dp))
+    }
 }
 
 @Composable
-private fun FilledButton(
-    text: String,
+private fun Capsule(
     onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    pendingText: String,
     isPending: Boolean,
-    containerColor: Color,
-    contentColor: Color
+    color: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
     val isPressed by source.collectIsPressedAsState()
-    val colors = MaterialTheme.colorScheme
     Button(
         onClick = { if (!isPending) onClick() },
         modifier = modifier
@@ -165,41 +196,16 @@ private fun FilledButton(
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
+            containerColor = color,
             contentColor = contentColor,
-            disabledContainerColor = colors.surfaceVariant,
-            disabledContentColor = colors.onSurfaceVariant
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
         ),
-        interactionSource = source
-    ) {
-        OneLineText(if (isPending) pendingText else text)
-    }
-}
-
-@Composable
-fun GoogleButton(onClick: () -> Unit, isPending: Boolean, modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val isPressed by source.collectIsPressedAsState()
-    val colors = MaterialTheme.colorScheme
-    Button(
-        onClick = { if (!isPending) onClick() },
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .pressScale(isPressed || isPending)
-            .indication(source, pressHighlight(CircleShape)),
-        shape = CircleShape,
-        border = BorderStroke(1.dp, colors.outline),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isPending) colors.surfaceVariant else colors.surface,
-            contentColor = colors.onSurface
-        ),
-        contentPadding = PaddingValues(start = 21.dp, end = 24.dp), // ikonica je lakša od teksta, pa joj treba manje mesta
-        interactionSource = source
-    ) {
-        Icon(painterResource(R.drawable.ic_google), contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified)
-        OneLineText(if (isPending) "Otvara se Google prijava" else "Nastavi sa Google nalogom", Modifier.padding(start = 10.dp))
-    }
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = source,
+        content = content
+    )
 }
 
 /** Podloga pri dodiru izlazi [extra] levo i desno od teksta, a sam tekst ostaje na liniji poravnanja. */
@@ -214,19 +220,14 @@ private val LinkBleed = 14.dp
 
 /** Tekst koji može da se dodirne, sa metom od 48 dp. */
 @Composable
-fun TextLink(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary
-) = LinkTarget(text, onClick, modifier.bleed(LinkBleed), color)
+fun TextLink(text: String, onClick: () -> Unit) = LinkTarget(text, onClick, Modifier.bleed(LinkBleed))
 
 /** Isto u dijalogu, gde su dve veze jedna do druge i svaka zadržava svoj prostor. */
 @Composable
-fun DialogButton(text: String, onClick: () -> Unit) = LinkTarget(text, onClick, Modifier, MaterialTheme.colorScheme.primary)
+fun DialogButton(text: String, onClick: () -> Unit) = LinkTarget(text, onClick, Modifier)
 
 @Composable
-private fun LinkTarget(text: String, onClick: () -> Unit, modifier: Modifier, color: Color) {
+private fun LinkTarget(text: String, onClick: () -> Unit, modifier: Modifier) {
     Box(
         modifier
             .clip(CircleShape)
@@ -235,7 +236,7 @@ private fun LinkTarget(text: String, onClick: () -> Unit, modifier: Modifier, co
             .padding(horizontal = LinkBleed),
         contentAlignment = Alignment.Center
     ) {
-        OneLineText(text, style = MaterialTheme.typography.bodyLarge, color = color)
+        OneLineText(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -273,6 +274,23 @@ fun CircleButton(
     }
 }
 
+/** Ikonica unutar polja, koja može da se dodirne. */
+@Composable
+fun IconTarget(@DrawableRes icon: Int, description: String, size: Dp = 20.dp, isOn: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        if (isOn) Box(Modifier.size(38.dp).background(colors.primaryContainer, CircleShape))
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(size), if (isOn) colors.onPrimaryContainer else colors.primary)
+    }
+}
+
 @Composable
 fun Hairline(modifier: Modifier = Modifier) =
     HorizontalDivider(modifier, thickness = 0.75.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -283,9 +301,9 @@ fun RowDivider() = Hairline(Modifier.padding(start = 16.dp))
 
 /** Redovi koji pripadaju zajedno, na jednoj površini. */
 @Composable
-fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surface),
@@ -316,10 +334,9 @@ fun Avatar(photoUrl: String, name: String, size: Dp, description: String? = null
             .clearAndSetSemantics { if (description != null) contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        QuietText(
             name.take(1).uppercase(),
-            style = if (size > 50.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = if (size > 50.dp) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium
         )
         if (photoUrl.isNotBlank()) {
             AsyncImage(photoUrl, contentDescription = null, Modifier.size(size), contentScale = ContentScale.Crop)
@@ -328,13 +345,10 @@ fun Avatar(photoUrl: String, name: String, size: Dp, description: String? = null
 }
 
 @Composable
-fun EmptyMessage(title: String, text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = ScreenMargin, vertical = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+fun EmptyMessage(title: String, text: String, action: @Composable () -> Unit) {
+    Column(Modifier.padding(horizontal = ScreenMargin, vertical = 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        QuietText(text, style = MaterialTheme.typography.bodyLarge)
         action()
     }
 }
@@ -356,14 +370,51 @@ fun FullScreenMessage(title: String, text: String, bottomPadding: Dp, action: @C
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(title, style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    text,
-                    Modifier.padding(top = 8.dp, bottom = 24.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                QuietText(text, Modifier.padding(top = 8.dp, bottom = 24.dp), MaterialTheme.typography.bodyLarge)
                 action()
             }
         }
     }
 }
+
+/** Pitanje sa dva odgovora, ili samo sa [confirm] kad više nema odustajanja. */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    onDismiss: () -> Unit,
+    dismissText: String? = "Otkaži",
+    confirm: @Composable () -> Unit
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
+    confirmButton = confirm,
+    dismissButton = { if (dismissText != null) DialogButton(dismissText, onDismiss) }
+)
+
+/** List koji se odmah otvara do pune visine. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FullSheet(
+    onDismiss: () -> Unit,
+    color: Color = BottomSheetDefaults.ContainerColor,
+    content: @Composable ColumnScope.() -> Unit
+) = ModalBottomSheet(
+    onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = color, content = content
+)
+
+/** Sadržaj lista koji može da se pomera i ostaje iznad tastature. */
+@Composable
+fun Modifier.sheetContent() = verticalScroll(rememberScrollState())
+    .padding(horizontal = ScreenMargin)
+    .navigationBarsPadding()
+    .imePadding()
+    .padding(bottom = 16.dp)
+
+/** Sadržaj ekrana koji može da se pomera, sa mestom za traku na dnu. */
+@Composable
+fun Modifier.screenContent(bottomPadding: Dp) = widthIn(max = ContentMaxWidth)
+    .fillMaxSize()
+    .verticalScroll(rememberScrollState())
+    .padding(start = ScreenMargin, end = ScreenMargin, top = 24.dp, bottom = bottomPadding)

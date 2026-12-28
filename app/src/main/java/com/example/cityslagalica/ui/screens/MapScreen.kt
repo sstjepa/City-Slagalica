@@ -28,10 +28,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,9 +54,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cityslagalica.R
+import com.example.cityslagalica.data.LOCATION_LIFETIME_MS
 import com.example.cityslagalica.data.ServerFunction
 import com.example.cityslagalica.data.UserLocationEntity
 import com.example.cityslagalica.ui.components.CircleButton
+import com.example.cityslagalica.ui.components.ConfirmDialog
 import com.example.cityslagalica.ui.components.ContentMaxWidth
 import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FilterSheet
@@ -72,8 +72,8 @@ import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.theme.softShadow
 import com.example.cityslagalica.util.GeoPoint
 import com.example.cityslagalica.util.distanceMeters
+import com.example.cityslagalica.util.point
 import com.example.cityslagalica.viewmodel.AppViewModel
-import com.example.cityslagalica.viewmodel.Session
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -100,7 +100,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MapScreen(
     viewModel: AppViewModel,
-    askLocationPermission: () -> Unit,
+    askPermissions: () -> Unit,
     isVisible: Boolean,
     placesAdded: Int,
     bottomPadding: Dp
@@ -117,20 +117,17 @@ fun MapScreen(
     }
 
     if (showPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = { showPermissionDialog = false },
-            title = { Text("Obaveštenja u blizini mesta") },
-            text = {
-                Text("Telefon će vam javiti kad priđete mestu čije pitanje još niste rešili.", style = MaterialTheme.typography.bodyLarge)
-            },
-            confirmButton = {
-                DialogButton("Uključi", onClick = {
-                    showPermissionDialog = false
-                    askLocationPermission()
-                })
-            },
-            dismissButton = { DialogButton("Ne sada", onClick = { showPermissionDialog = false }) }
-        )
+        ConfirmDialog(
+            "Obaveštenja u blizini mesta",
+            "Telefon će vam javiti kad priđete mestu čije pitanje još niste rešili.",
+            onDismiss = { showPermissionDialog = false },
+            dismissText = "Ne sada"
+        ) {
+            DialogButton("Uključi", onClick = {
+                showPermissionDialog = false
+                askPermissions()
+            })
+        }
     }
 
     if (hasPermission) {
@@ -141,7 +138,7 @@ fun MapScreen(
             "Mapa prikazuje mesta oko vas, a pitanje se otključava kad do mesta dođete.",
             bottomPadding
         ) {
-            PrimaryButton("Dozvoli lokaciju", askLocationPermission)
+            PrimaryButton("Dozvoli lokaciju", askPermissions)
         }
     }
 }
@@ -193,7 +190,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
         val visible = camera.projection?.visibleRegion?.latLngBounds ?: return@LaunchedEffect
         if (filteredPois.any { LatLng(it.lat, it.lng) in visible }) return@LaunchedEffect
         val center = camera.position.target.let { GeoPoint(it.latitude, it.longitude) }
-        val nearest = filteredPois.minBy { distanceMeters(center, GeoPoint(it.lat, it.lng)) }
+        val nearest = filteredPois.minBy { distanceMeters(center, it.point) }
         camera.animate(CameraUpdateFactory.newLatLng(LatLng(nearest.lat, nearest.lng)), 600)
     }
 
@@ -293,9 +290,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                 ) {
                     PlaceDetails(
                         poi = poi,
-                        distance = myLocation?.let {
-                            distanceMeters(GeoPoint(it.latitude, it.longitude), GeoPoint(poi.lat, poi.lng))
-                        },
+                        distance = myLocation?.let { distanceMeters(it.point, poi.point) },
                         state = poi.stateFor(uid),
                         onUnlocked = { viewModel.wakeUp(ServerFunction.ANSWER_QUIZ) },
                         onAnswer = { showQuiz = true },
@@ -316,8 +311,8 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
 @Composable
 fun PlaceFilters(viewModel: AppViewModel, resultCount: Int, onDismiss: () -> Unit) {
     val filter by viewModel.filter.collectAsState()
-    val categories by viewModel.uniqueCategories.collectAsState()
-    val authors by viewModel.uniqueAuthors.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val authors by viewModel.authors.collectAsState()
     FilterSheet(filter, viewModel::updateFilter, categories, authors, resultCount, onDismiss)
 }
 
@@ -331,7 +326,7 @@ fun PlaceQuiz(viewModel: AppViewModel, placeId: String, onDismiss: () -> Unit) {
         poi = poi,
         // Server je možda već upisao odgovor, a lista još nije stigla
         solvedCount = pois.count { uid in it.answeredBy || it.firestoreId == placeId },
-        points = (session as? Session.Ready)?.user?.points ?: 0,
+        points = session.user?.points ?: 0,
         checkAnswer = { answer, onResult -> viewModel.answerQuiz(placeId, answer, onResult) },
         onDismiss = onDismiss
     )
@@ -420,7 +415,7 @@ private fun PlaceMarkers(
 @GoogleMapComposable
 private fun PlayerMarkers(players: List<UserLocationEntity>, icons: MarkerIcons) {
     val now = System.currentTimeMillis()
-    players.filter { now - it.timestamp < 5 * 60 * 1000 }.forEach { player ->
+    players.filter { now - it.timestamp < LOCATION_LIFETIME_MS }.forEach { player ->
         key(player.userId) {
             val minutes = (now - player.timestamp) / 60_000
             Marker(

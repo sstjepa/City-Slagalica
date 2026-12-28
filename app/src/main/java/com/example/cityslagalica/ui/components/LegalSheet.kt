@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,7 +35,6 @@ import com.example.cityslagalica.util.LegalDocument
 import com.example.cityslagalica.util.TextBlock
 import com.example.cityslagalica.util.parseDocument
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LegalSheet(document: LegalDocument, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -47,7 +43,7 @@ fun LegalSheet(document: LegalDocument, onDismiss: () -> Unit) {
             parseDocument(context.assets.open("legal/$file").bufferedReader().use { it.readText() })
         }.filter { it.type != BlockType.TITLE } // naslov stoji iznad teksta i ne pomera se sa njim
     }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    FullSheet(onDismiss) {
         Row(
             Modifier.fillMaxWidth().padding(start = ScreenMargin, end = 14.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

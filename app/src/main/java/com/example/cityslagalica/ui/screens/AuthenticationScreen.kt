@@ -4,7 +4,6 @@ package com.example.cityslagalica.ui.screens
 
 import android.net.Uri
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +16,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,13 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -58,15 +51,16 @@ import com.example.cityslagalica.ui.components.FieldRow
 import com.example.cityslagalica.ui.components.GoogleButton
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.IconTarget
 import com.example.cityslagalica.ui.components.LegalSheet
 import com.example.cityslagalica.ui.components.MessageSlot
 import com.example.cityslagalica.ui.components.PrimaryButton
+import com.example.cityslagalica.ui.components.QuietText
 import com.example.cityslagalica.ui.components.RowDivider
 import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.components.linkStyle
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
-import com.example.cityslagalica.ui.theme.pressHighlight
 import com.example.cityslagalica.util.LegalDocument
 import com.example.cityslagalica.util.isValidUsername
 import com.example.cityslagalica.util.missingPasswordRules
@@ -159,14 +153,13 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                     },
                     style = MaterialTheme.typography.headlineLarge
                 )
-                Text(
+                QuietText(
                     when {
                         needsProfile -> "Drugi igrači vas vide pod korisničkim imenom"
                         isLogin -> "Pronađite mesto u gradu, dođite do njega i odgovorite na pitanje"
                         else -> "Napravite ga preko Google naloga ili emaila"
                     },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
 
@@ -183,7 +176,7 @@ fun AuthenticationScreen(viewModel: AppViewModel, needsProfile: Boolean) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Hairline(Modifier.weight(1f))
-                    Text("ili", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    QuietText("ili")
                     Hairline(Modifier.weight(1f))
                 }
             }
@@ -306,18 +299,7 @@ private fun PasswordRow(password: String, onChange: (String) -> Unit, isNew: Boo
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         visualTransformation = if (isVisible) VisualTransformation.None else PasswordVisualTransformation()
     ) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(interactionSource = null, indication = pressHighlight(CircleShape), role = Role.Button) { isVisible = !isVisible }
-                .semantics { contentDescription = if (isVisible) "Sakrij lozinku" else "Prikaži lozinku" },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painterResource(if (isVisible) R.drawable.ic_hide else R.drawable.ic_show), null,
-                Modifier.size(22.dp), MaterialTheme.colorScheme.primary
-            )
-        }
+        if (isVisible) IconTarget(R.drawable.ic_hide, "Sakrij lozinku", 22.dp) { isVisible = false }
+        else IconTarget(R.drawable.ic_show, "Prikaži lozinku", 22.dp) { isVisible = true }
     }
 }

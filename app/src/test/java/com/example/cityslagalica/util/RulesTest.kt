@@ -51,13 +51,6 @@ class RulesTest {
     }
 
     @Test
-    fun `radius includes near and excludes far points`() {
-        val center = GeoPoint(44.8125, 20.4612)
-        assertTrue(withinRadius(center, GeoPoint(44.8128, 20.4612), 50.0)) // ~33 m
-        assertFalse(withinRadius(center, GeoPoint(44.8135, 20.4612), 50.0)) // ~111 m
-    }
-
-    @Test
     fun `a place is announced once per visit`() {
         val near = updateNotified(emptySet(), mapOf("a" to 90.0, "b" to 120.0))
         assertEquals(setOf("a"), near)

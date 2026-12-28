@@ -16,19 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +48,6 @@ import com.example.cityslagalica.ui.theme.focusRing
 import com.example.cityslagalica.ui.theme.softShadow
 import com.example.cityslagalica.ui.theme.tabular
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuizSheet(
     poi: PoiEntity,
@@ -92,25 +84,14 @@ fun QuizSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ) {
+    FullSheet(onDismiss) {
         AnimatedContent(
             targetState = isCorrect,
             // Pitanje prvo nestane celo, pa tek onda dolazi rezultat, da se ne vide jedno kroz drugo
             transitionSpec = { fadeIn(tween(200, delayMillis = 100)) togetherWith fadeOut(tween(100)) },
             label = "quiz"
         ) { correct ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = ScreenMargin)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(bottom = 16.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().sheetContent()) {
                 if (correct) {
                     // Poeni stižu sa servera odmah posle odgovora, ali ne u istom trenutku
                     CorrectAnswer(poi, solvedCount, maxOf(points, pointsBefore + poi.scoreValue))
@@ -120,21 +101,16 @@ fun QuizSheet(
                     val source = remember { MutableInteractionSource() }
                     val isFocused by source.collectIsFocusedAsState()
                     LaunchedEffect(Unit) { focus.requestFocus() }
-                    Text(
-                        poi.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    QuietText(poi.title)
                     Text(
                         poi.quizQuestion,
                         Modifier.padding(top = 4.dp, bottom = 20.dp),
                         style = MaterialTheme.typography.headlineMedium
                     )
-                    Text(
+                    QuietText(
                         "Vaš odgovor",
                         Modifier.padding(bottom = 6.dp).clearAndSetSemantics { }, // čita se uz samo polje
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                     PlainTextField(
                         value = answer,
@@ -193,19 +169,14 @@ private fun CorrectAnswer(poi: PoiEntity, solvedCount: Int, points: Int) {
             if (poi.imageUrl.isNotBlank()) PlacePhoto(poi, Modifier.size(232.dp), "Fotografija mesta: ${poi.title}")
         }
         Text("Tačno", style = MaterialTheme.typography.headlineLarge)
-        Text(
+        QuietText(
             "${poi.title} je vaš $solvedCount.\u00A0deo slagalice",
             Modifier.padding(top = 4.dp),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(24.dp))
         Text("+${poi.scoreValue}", style = MaterialTheme.typography.displayLarge.tabular())
-        Text(
-            "ukupno $points\u00A0poena",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        QuietText("ukupno $points\u00A0poena")
     }
 }

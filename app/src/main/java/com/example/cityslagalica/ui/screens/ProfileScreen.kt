@@ -8,27 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,14 +44,17 @@ import com.example.cityslagalica.data.PlaceState
 import com.example.cityslagalica.data.PrivateProfile
 import com.example.cityslagalica.ui.components.AccentSwitch
 import com.example.cityslagalica.ui.components.Avatar
+import com.example.cityslagalica.ui.components.ConfirmDialog
 import com.example.cityslagalica.ui.components.ContentMaxWidth
 import com.example.cityslagalica.ui.components.DeleteButton
 import com.example.cityslagalica.ui.components.DialogButton
 import com.example.cityslagalica.ui.components.FieldRow
+import com.example.cityslagalica.ui.components.FullSheet
 import com.example.cityslagalica.ui.components.Group
 import com.example.cityslagalica.ui.components.LegalSheet
 import com.example.cityslagalica.ui.components.PrimaryButton
 import com.example.cityslagalica.ui.components.PuzzleBoard
+import com.example.cityslagalica.ui.components.QuietText
 import com.example.cityslagalica.ui.components.RowDivider
 import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.ScreenSurface
@@ -69,15 +63,16 @@ import com.example.cityslagalica.ui.components.SkeletonBlock
 import com.example.cityslagalica.ui.components.SkeletonRows
 import com.example.cityslagalica.ui.components.TextLink
 import com.example.cityslagalica.ui.components.rememberPhotoPicker
+import com.example.cityslagalica.ui.components.screenContent
+import com.example.cityslagalica.ui.components.sheetContent
 import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.util.LegalDocument
 import com.example.cityslagalica.viewmodel.AppViewModel
-import com.example.cityslagalica.viewmodel.Session
 
 @Composable
 fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val session by viewModel.session.collectAsState()
-    val user = (session as? Session.Ready)?.user
+    val user = session.user
     val details by viewModel.privateProfile.collectAsState()
     val pois by viewModel.allPois.collectAsState()
     val leaderboard by viewModel.leaderboard.collectAsState()
@@ -94,11 +89,7 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
             ProfileSkeleton()
         } else {
             Column(
-                Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = ScreenMargin, end = ScreenMargin, top = 24.dp, bottom = bottomPadding),
+                Modifier.screenContent(bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,10 +105,8 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                         )
                         val rank = leaderboard.orEmpty().indexOfFirst { it.uid == user.uid } + 1
                         val name = details?.run { "$firstName $lastName".trim() }.orEmpty()
-                        Text(
-                            listOfNotNull(name.takeIf { it.isNotEmpty() }, "$rank. na rang listi".takeIf { rank > 0 }).joinToString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        QuietText(
+                            listOfNotNull(name.takeIf { it.isNotEmpty() }, "$rank. na rang listi".takeIf { rank > 0 }).joinToString()
                         )
                     }
                     TextLink("Izmeni", onClick = { showEdit = true })
@@ -127,11 +116,10 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                 if (places.isNotEmpty()) Group {
                     Row(Modifier.padding(16.dp)) {
                         Text("Vaša slagalica", Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleLarge)
-                        Text(
+                        QuietText(
                             "${places.count { user.uid in it.answeredBy }} od ${places.size}\u00A0mesta",
                             Modifier.alignByBaseline(),
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodyMedium.tabular()
                         )
                     }
                     PuzzleBoard(places, user.uid, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
@@ -156,10 +144,9 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Deli moju lokaciju", style = MaterialTheme.typography.bodyLarge)
-                            Text(
+                            QuietText(
                                 "Dok koristite aplikaciju, drugi igrači na mapi vide gde ste i vaše korisničko ime",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                         AccentSwitch(shareLocation)
@@ -167,7 +154,10 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
                 }
 
                 Group {
-                    Info("Kako se dobijaju poeni", "Novo mesto donosi 5\u00A0poena, a tačan odgovor na pitanje drugog igrača 10.")
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Kako se dobijaju poeni", style = MaterialTheme.typography.bodyLarge)
+                        QuietText("Novo mesto donosi 5\u00A0poena, a tačan odgovor na pitanje drugog igrača 10.")
+                    }
                 }
 
                 Group {
@@ -192,10 +182,9 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
 
                 DeleteButton("Obriši nalog", onClick = { showDelete = true }, Modifier.fillMaxWidth())
 
-                Text(
+                QuietText(
                     "Verzija ${BuildConfig.VERSION_NAME}\n© 2026 sstjepa. Sva prava zadržana.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
@@ -208,44 +197,32 @@ fun ProfileScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     openDocument?.let { LegalSheet(it, onDismiss = { openDocument = null }) }
 
     if (showSignOut) {
-        AlertDialog(
-            onDismissRequest = { showSignOut = false },
-            title = { Text("Odjava") },
-            text = { Text("Poeni i rešena mesta ostaju sačuvani na vašem nalogu.", style = MaterialTheme.typography.bodyLarge) },
-            confirmButton = {
-                DialogButton("Odjavi se", onClick = {
-                    showSignOut = false
-                    viewModel.signOut()
-                })
-            },
-            dismissButton = { DialogButton("Otkaži", onClick = { showSignOut = false }) }
-        )
+        ConfirmDialog("Odjava", "Poeni i rešena mesta ostaju sačuvani na vašem nalogu.", onDismiss = { showSignOut = false }) {
+            DialogButton("Odjavi se", onClick = {
+                showSignOut = false
+                viewModel.signOut()
+            })
+        }
     }
 
     if (showDelete || isDeleting) {
-        AlertDialog(
-            onDismissRequest = { showDelete = false },
-            title = { Text("Brisanje naloga") },
-            text = {
-                Text(
-                    "Trajno se brišu profil, poeni, rešena mesta, fotografija, lični podaci i lokacija. " +
-                        "Mesta koja ste dodali ostaju na mapi, bez vašeg imena.",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            },
-            confirmButton = {
-                DeleteButton(
-                    "Obriši nalog",
-                    onClick = {
-                        viewModel.deleteAccount()
-                        showDelete = false
-                    },
-                    pendingText = "Briše se nalog",
-                    isPending = isDeleting
-                )
-            },
-            dismissButton = { if (!isDeleting) DialogButton("Otkaži", onClick = { showDelete = false }) }
-        )
+        ConfirmDialog(
+            "Brisanje naloga",
+            "Trajno se brišu profil, poeni, rešena mesta, fotografija, lični podaci i lokacija. " +
+                "Mesta koja ste dodali ostaju na mapi, bez vašeg imena.",
+            onDismiss = { showDelete = false },
+            dismissText = "Otkaži".takeIf { !isDeleting }
+        ) {
+            DeleteButton(
+                "Obriši nalog",
+                onClick = {
+                    viewModel.deleteAccount()
+                    showDelete = false
+                },
+                pendingText = "Briše se nalog",
+                isPending = isDeleting
+            )
+        }
     }
 }
 
@@ -284,15 +261,6 @@ private fun DocumentRow(title: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Info(title: String, text: String) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun EditProfileSheet(
     viewModel: AppViewModel,
     photoUrl: String,
@@ -306,20 +274,8 @@ private fun EditProfileSheet(
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     val pickPhoto = rememberPhotoPicker(canRemove = photo != null) { photo = it }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background
-    ) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScreenMargin)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
+    FullSheet(onDismiss, MaterialTheme.colorScheme.background) {
+        Column(Modifier.sheetContent(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("Izmena profila", style = MaterialTheme.typography.headlineMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(photo?.toString() ?: photoUrl, username, AVATAR_SIZE)
@@ -336,11 +292,7 @@ private fun EditProfileSheet(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done)
                 )
             }
-            Text(
-                "Ime, prezime i telefon vidite samo vi",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            QuietText("Ime, prezime i telefon vidite samo vi", style = MaterialTheme.typography.bodySmall)
             PrimaryButton(
                 "Sačuvaj izmene",
                 onClick = {

@@ -64,9 +64,8 @@ app/src/main/java/com/example/cityslagalica/
 ├── ui/              # Navigacija, ekrani, zajednički delovi (components) i tema
 ├── util/            # Udaljenost, filteri, pravila, fotografije
 ├── viewmodel/       # AppViewModel
-├── worker/          # Periodična provera okoline
 └── MainActivity.kt
-functions/           # Cloud Functions, prenos podataka i testovi
+functions/           # Cloud Functions i testovi
 firestore.rules
 storage.rules
 docs/
@@ -113,7 +112,7 @@ Ili iz terminala:
 
 ```bash
 ./gradlew testDebugUnitTest      # aplikacija
-cd functions && npm test         # pravila, funkcije i prenos podataka
+cd functions && npm test         # pravila i funkcije
 ```
 
 ## 📊 Bodovni Sistem

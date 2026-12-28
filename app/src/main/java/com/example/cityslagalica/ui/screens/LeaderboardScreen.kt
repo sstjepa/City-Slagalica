@@ -19,11 +19,8 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,25 +33,22 @@ import com.example.cityslagalica.data.UserScoreEntity
 import com.example.cityslagalica.ui.components.Avatar
 import com.example.cityslagalica.ui.components.ContentMaxWidth
 import com.example.cityslagalica.ui.components.Hairline
+import com.example.cityslagalica.ui.components.QuietText
 import com.example.cityslagalica.ui.components.ScreenMargin
 import com.example.cityslagalica.ui.components.ScreenSurface
 import com.example.cityslagalica.ui.components.Skeleton
 import com.example.cityslagalica.ui.components.SkeletonRows
+import com.example.cityslagalica.ui.components.isListEntering
 import com.example.cityslagalica.ui.components.staggered
 import com.example.cityslagalica.ui.theme.tabular
 import com.example.cityslagalica.viewmodel.AppViewModel
-import kotlinx.coroutines.delay
 
 @Composable
 fun LeaderboardScreen(viewModel: AppViewModel, bottomPadding: Dp) {
     val leaderboard by viewModel.leaderboard.collectAsState()
     val uid by viewModel.currentUid.collectAsState()
 
-    var isEntering by remember { mutableStateOf(leaderboard == null) }
-    if (leaderboard != null) LaunchedEffect(Unit) {
-        delay(800)
-        isEntering = false
-    }
+    val isEntering = isListEntering(isLoaded = leaderboard != null)
 
     ScreenSurface {
         LazyColumn(
@@ -64,12 +58,7 @@ fun LeaderboardScreen(viewModel: AppViewModel, bottomPadding: Dp) {
             item {
                 Column(Modifier.padding(bottom = 20.dp)) {
                     Text("Rang lista", style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        "Prvih 20\u00A0igrača po poenima",
-                        Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    QuietText("Prvih 20\u00A0igrača po poenima", Modifier.padding(top = 4.dp))
                 }
             }
             if (leaderboard == null) item {
@@ -96,11 +85,10 @@ fun LeaderboardScreen(viewModel: AppViewModel, bottomPadding: Dp) {
             }
             if (leaderboard?.isEmpty() == true) item {
                 Text("Još nema igrača", style = MaterialTheme.typography.titleLarge)
-                Text(
+                QuietText(
                     "Lista se popunjava kad neko osvoji prve poene.",
                     Modifier.padding(top = 8.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
         }

@@ -17,6 +17,6 @@ data class PoiFilter(
         (poi.title.contains(query.trim(), ignoreCase = true) || poi.description.contains(query.trim(), ignoreCase = true)) &&
             (category.isBlank() || poi.category == category) &&
             (author.isBlank() || poi.author == author) &&
-            (radiusMeters > 1000 || center == null || withinRadius(center, GeoPoint(poi.lat, poi.lng), radiusMeters))
+            (radiusMeters > 1000 || center == null || distanceMeters(center, poi.point) <= radiusMeters)
     }
 }

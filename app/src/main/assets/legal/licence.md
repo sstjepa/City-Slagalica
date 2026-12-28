@@ -13,7 +13,7 @@ U aplikaciji se koriste i delovi drugih autora. Hvala im. Cele licence su na eng
 ## Softver pod licencom Apache 2.0
 
 - Kotlin i kotlinx.coroutines, JetBrains
-- Jetpack Compose, Navigation, Lifecycle, DataStore, WorkManager, Credentials i ostale AndroidX biblioteke, The Android Open Source Project
+- Jetpack Compose, Navigation, Lifecycle, DataStore, Credentials i ostale AndroidX biblioteke, The Android Open Source Project
 - Firebase Android SDK, Google
 - Maps Compose i Android Maps Utils, Google
 - Coil, Coil Contributors

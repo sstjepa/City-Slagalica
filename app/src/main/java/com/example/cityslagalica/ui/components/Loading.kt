@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -70,6 +73,17 @@ fun SkeletonRows(count: Int, imageSize: Dp, imageShape: Shape, rowHeight: Dp, ma
             }
         }
     }
+}
+
+/** Tačno samo dok ulaze stavke liste koja se čekala. */
+@Composable
+fun isListEntering(isLoaded: Boolean): Boolean {
+    var isEntering by remember { mutableStateOf(!isLoaded) }
+    if (isLoaded) LaunchedEffect(Unit) {
+        delay(800)
+        isEntering = false
+    }
+    return isEntering
 }
 
 /** Stavke ulaze jedna za drugom, ali samo kad je [play]: posle čekanja na server, ne pri svakom otvaranju. */
