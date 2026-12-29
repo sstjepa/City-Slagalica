@@ -10,12 +10,15 @@ import com.example.cityslagalica.util.compressPhoto
 import com.example.cityslagalica.util.encodePreview
 import com.example.cityslagalica.util.encodeThumb
 import com.google.android.gms.tasks.Task
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -45,14 +48,24 @@ class Repository(private val context: Context) {
         maxUploadRetryTimeMillis = 30_000 // podrazumevano je 10 minuta
     }
 
-    /** Dokument koji ne može da se pročita se preskače, a kad server odbije upit lista je prazna. */
+    // Jedan po jedan, da novija lista ne bi stigla pre starije
+    private val parser = Dispatchers.Default.limitedParallelism(1).asExecutor()
+
+    /**
+     * Dokument koji ne može da se pročita se preskače, a kad server odbije upit lista je prazna.
+     * Čitaju se samo dokumenti koji su se promenili, van glavne niti: jedan tuđi odgovor ne sme da košta kao ceo grad.
+     */
     private inline fun <reified T : Any> observe(query: Query): Flow<List<T>> = callbackFlow {
-        val listener = query.addSnapshotListener { snapshot, error ->
+        val parsed = HashMap<String, T?>()
+        val listener = query.addSnapshotListener(parser) { snapshot, error ->
             if (error != null) Log.e(TAG, "Error observing ${T::class.java.simpleName}", error)
-            trySend(snapshot?.documents.orEmpty().mapNotNull { doc ->
-                runCatching { doc.toObject(T::class.java) }
+            snapshot?.documentChanges.orEmpty().forEach { change ->
+                val doc = change.document
+                if (change.type == DocumentChange.Type.REMOVED) parsed.remove(doc.id)
+                else parsed[doc.id] = runCatching { doc.toObject(T::class.java) }
                     .onFailure { Log.e(TAG, "Error parsing ${doc.reference.path}", it) }.getOrNull()
-            })
+            }
+            trySend(snapshot?.documents.orEmpty().mapNotNull { parsed[it.id] })
         }
         awaitClose { listener.remove() }
     }
