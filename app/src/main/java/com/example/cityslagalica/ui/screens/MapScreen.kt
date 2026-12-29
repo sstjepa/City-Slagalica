@@ -236,7 +236,7 @@ private fun PlacesMap(viewModel: AppViewModel, isVisible: Boolean, placesAdded: 
                     camera.projection?.toScreenLocation(place.position)?.let {
                         cardOrigin = TransformOrigin((it.x.toFloat() / window.width).coerceIn(0f, 1f), 0f)
                     }
-                    selectedId = place.poi.firestoreId
+                    selectedId = place.id
                 },
                 onGroupClick = { position ->
                     scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(position, camera.position.zoom + 2), 300) }

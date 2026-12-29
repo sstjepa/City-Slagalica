@@ -32,9 +32,15 @@ import com.google.maps.android.clustering.ClusterItem
 import com.google.maps.android.clustering.ClusterManager
 import com.google.maps.android.clustering.view.DefaultClusterRenderer
 
-data class PlaceItem(val poi: PoiEntity, val state: PlaceState) : ClusterItem {
-    override val position = LatLng(poi.lat, poi.lng)
-    override val title: String = poi.title
+/** Samo ono što se vidi na mapi. Kad neko drugi odgovori, oznake su i dalje jednake, pa se ne grupišu i ne crtaju ponovo. */
+data class PlaceItem(
+    val id: String,
+    override val title: String,
+    override val position: LatLng,
+    val state: PlaceState
+) : ClusterItem {
+    constructor(poi: PoiEntity, state: PlaceState) : this(poi.firestoreId, poi.title, LatLng(poi.lat, poi.lng), state)
+
     override val snippet: String? = null
     override val zIndex: Float = 0f
 }
@@ -91,12 +97,12 @@ class PlaceRenderer(
         markerOptions.icon(icons.place(item.state)).anchor(.5f, .5f).title(item.title)
     }
 
-    override fun onClusterItemUpdated(item: PlaceItem, marker: Marker) = marker.setIcon(icons.place(item.state))
+    // Mesto ili grupa sa drugačijim izgledom dobija novu oznaku, pa postojeća uvek već ima pravu ikonicu
+    override fun onClusterItemUpdated(item: PlaceItem, marker: Marker) = Unit
 
     override fun onBeforeClusterRendered(cluster: Cluster<PlaceItem>, markerOptions: MarkerOptions) {
         markerOptions.icon(icons.cluster(cluster.size)).anchor(.5f, .5f).contentDescription("Grupa mesta: ${cluster.size}")
     }
 
-    override fun onClusterUpdated(cluster: Cluster<PlaceItem>, marker: Marker) =
-        marker.setIcon(icons.cluster(cluster.size))
+    override fun onClusterUpdated(cluster: Cluster<PlaceItem>, marker: Marker) = Unit
 }
