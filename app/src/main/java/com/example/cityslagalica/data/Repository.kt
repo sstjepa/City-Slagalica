@@ -6,22 +6,16 @@ import android.content.Context
 import android.location.Location
 import android.net.Uri
 import android.util.Log
-import com.example.cityslagalica.util.compressPhoto
-import com.example.cityslagalica.util.encodePreview
-import com.example.cityslagalica.util.encodeThumb
+import com.example.cityslagalica.util.encodePhoto
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -29,24 +23,24 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
 
 private const val TAG = "Repository"
+private const val PLACE_PHOTO_SIDE = 1600
+private const val PROFILE_PHOTO_SIDE = 512
 
 /** Funkcije iz functions/index.js. */
 enum class ServerFunction(val id: String) {
     CREATE_PROFILE("createProfile"),
     ADD_POI("addPoi"),
+    UPDATE_PHOTO("updatePhoto"),
     ANSWER_QUIZ("answerQuiz"),
     DELETE_ACCOUNT("deleteAccount")
 }
 
-/** Podaci na serveru. Poene, mesta i korisnička imena upisuju samo funkcije, vidi docs/BACKEND.md. */
+/** Podaci na serveru. Poene, mesta, fotografije i korisnička imena upisuju samo funkcije, vidi docs/BACKEND.md. */
 class Repository(private val context: Context) {
     private val db = FirebaseFirestore.getInstance()
     private val users = db.collection("users")
     private val locations = db.collection("user_locations")
     private val functions = FirebaseFunctions.getInstance("europe-west1")
-    private val storage = FirebaseStorage.getInstance().apply {
-        maxUploadRetryTimeMillis = 30_000 // podrazumevano je 10 minuta
-    }
 
     // Jedan po jedan, da novija lista ne bi stigla pre starije
     private val parser = Dispatchers.Default.limitedParallelism(1).asExecutor()
@@ -122,7 +116,7 @@ class Repository(private val context: Context) {
         )
     }
 
-    suspend fun addPoi(poi: PoiEntity, quizAnswer: String) {
+    suspend fun addPoi(poi: PoiEntity, quizAnswer: String, photo: Uri?) {
         call(
             ServerFunction.ADD_POI,
             "title" to poi.title,
@@ -132,9 +126,7 @@ class Repository(private val context: Context) {
             "quizAnswer" to quizAnswer,
             "lat" to poi.lat,
             "lng" to poi.lng,
-            "imageUrl" to poi.imageUrl,
-            "thumbUrl" to poi.thumbUrl,
-            "imagePreview" to poi.imagePreview
+            "photo" to photo?.let { encodePhoto(context, it, PLACE_PHOTO_SIDE) }.orEmpty()
         )
     }
 
@@ -155,23 +147,8 @@ class Repository(private val context: Context) {
         privateProfile(uid).set(details).await()
     }
 
-    suspend fun updatePhoto(uid: String, photo: Uri) {
-        val url = upload("user_photos/$uid/profile.jpg", compressPhoto(context, photo))
-        users.document(uid).update("photoUrl", url).await()
-    }
-
-    /** Vraća adresu fotografije, adresu umanjene i mutan pregled. */
-    suspend fun uploadPoiImage(uid: String, photo: Uri): Triple<String, String, String> = coroutineScope {
-        val jpeg = compressPhoto(context, photo)
-        val path = "poi_photos/$uid/${System.currentTimeMillis()}"
-        val thumb = async { upload("${path}_small.jpg", encodeThumb(jpeg)) }
-        Triple(upload("$path.jpg", jpeg), thumb.await(), encodePreview(jpeg))
-    }
-
-    private suspend fun upload(path: String, jpeg: ByteArray): String {
-        val photo = storage.reference.child(path)
-        photo.putBytes(jpeg, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
-        return photo.downloadUrl.await().toString()
+    suspend fun updatePhoto(photo: Uri) {
+        call(ServerFunction.UPDATE_PHOTO, "photo" to encodePhoto(context, photo, PROFILE_PHOTO_SIDE))
     }
 
     fun shareLocation(user: UserScoreEntity, location: Location): Task<Void> = locations.document(user.uid).set(

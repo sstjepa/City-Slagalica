@@ -14,6 +14,7 @@ setGlobalOptions({ region: "europe-west1", maxInstances: 5 });
 const db = getFirestore();
 const POINTS_FOR_PLACE = 5;
 const POINTS_FOR_QUIZ = 10;
+const WITH_PHOTOS = { memory: "512MiB", concurrency: 10 };
 const DELETED_AUTHOR = "Obrisan igrač"; // nobody can take this name, usernames have no spaces
 
 function requireUid(request) {
@@ -64,7 +65,9 @@ exports.createProfile = onCall(async (request) => {
   });
 });
 
-exports.addPoi = onCall(async (request) => {
+exports.addPoi = onCall(WITH_PHOTOS, async (request) => {
+  // Not at the top, or every function would load it. The empty request that wakes this one up loads it too
+  const photos = require("./photo");
   const uid = requireUid(request);
   const { data } = request;
   const now = Date.now();
@@ -75,9 +78,9 @@ exports.addPoi = onCall(async (request) => {
     quizQuestion: text(data, "quizQuestion", 300),
     lat: coordinate(data, "lat", 90),
     lng: coordinate(data, "lng", 180),
-    imageUrl: optionalText(data, "imageUrl", 1000),
-    thumbUrl: optionalText(data, "thumbUrl", 1000), // the same photo in 480 px, for lists
-    imagePreview: optionalText(data, "imagePreview", 4000), // tiny blurred version shown until the photo loads
+    imageUrl: "",
+    thumbUrl: "", // the same photo in 480 px, for lists
+    imagePreview: "", // tiny blurred version shown until the photo loads
     authorUid: uid,
     createdAt: now,
     lastInteractionAt: now,
@@ -88,17 +91,32 @@ exports.addPoi = onCall(async (request) => {
 
   const userRef = db.doc(`users/${uid}`);
   const poiRef = db.collection("pois").doc();
-  await db.runTransaction(async (tx) => {
-    const user = await tx.get(userRef);
-    if (!user.exists) throw new HttpsError("failed-precondition", "Profil ne postoji");
-    tx.create(poiRef, { ...poi, author: user.get("username") });
-    tx.create(poiRef.collection("private").doc("quiz"), { answer });
-    tx.update(userRef, {
-      points: FieldValue.increment(POINTS_FOR_PLACE),
-      poisAdded: FieldValue.increment(1),
+  if (data.photo) Object.assign(poi, await photos.savePlacePhoto(poiRef.id, data.photo));
+  try {
+    await db.runTransaction(async (tx) => {
+      const user = await tx.get(userRef);
+      if (!user.exists) throw new HttpsError("failed-precondition", "Profil ne postoji");
+      tx.create(poiRef, { ...poi, author: user.get("username") });
+      tx.create(poiRef.collection("private").doc("quiz"), { answer });
+      tx.update(userRef, {
+        points: FieldValue.increment(POINTS_FOR_PLACE),
+        poisAdded: FieldValue.increment(1),
+      });
     });
-  });
+  } catch (error) {
+    if (data.photo) await photos.deletePlacePhoto(poiRef.id);
+    throw error;
+  }
   return { id: poiRef.id };
+});
+
+/** Replaces the profile photo. */
+exports.updatePhoto = onCall(WITH_PHOTOS, async (request) => {
+  const photos = require("./photo");
+  const uid = requireUid(request);
+  const userRef = db.doc(`users/${uid}`);
+  if (!(await userRef.get()).exists) throw new HttpsError("failed-precondition", "Profil ne postoji");
+  await userRef.update({ photoUrl: await photos.saveProfilePhoto(uid, request.data?.photo) });
 });
 
 /** Returns { result: "CORRECT" | "WRONG" | "ALREADY_ANSWERED" }. The author knows the answer, so only the others can play. */

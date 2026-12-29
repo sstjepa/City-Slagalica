@@ -1,14 +1,11 @@
 rules_version = '2';
 
+// Photos are checked, compressed and saved only by Cloud Functions (functions/photo.js), which bypass these rules.
+// Phones read them through the address with a token, saved with the place or the profile, and that skips the rules too.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{folder}/{uid}/{file} {
-      allow read: if request.auth != null;
-      allow write: if folder in ['user_photos', 'poi_photos']
-        && request.auth != null
-        && request.auth.uid == uid
-        && (request.resource == null
-          || (request.resource.size < 3 * 1024 * 1024 && request.resource.contentType == 'image/jpeg'));
+    match /{file=**} {
+      allow read, write: if false;
     }
   }
 }

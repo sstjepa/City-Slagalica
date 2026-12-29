@@ -12,7 +12,7 @@ const { initializeApp, deleteApp } = require("firebase/app");
 const { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } = require("firebase/auth");
 const { getFunctions, connectFunctionsEmulator, httpsCallable } = require("firebase/functions");
 const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs } = require("firebase/firestore");
-const { ref, uploadBytes } = require("firebase/storage");
+const { ref, uploadBytes, listAll, getBytes } = require("firebase/storage");
 
 const projectId = process.env.GCLOUD_PROJECT;
 const admin = initAdmin({ projectId });
@@ -59,6 +59,23 @@ async function playerWithProfile() {
   return p;
 }
 
+/** A JPEG like the one from a phone: 4:3, with the position and the "rotate me" flag inside. */
+async function phonePhoto(width = 1600, height = 1200, format = "jpeg") {
+  const { default: sharp } = await import("sharp");
+  const noise = { type: "gaussian", mean: 128, sigma: 40 };
+  return sharp({ create: { width, height, channels: 3, noise } })
+    .withExif({ IFD0: { Copyright: "SECRET-PLACE" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "44/1 48/1 0/1" } })
+    .withMetadata({ orientation: 6 }).toFormat(format).toBuffer();
+}
+const storedPhotos = async () => (await adminStorage(admin).bucket(bucket).getFiles())[0].map((f) => f.name);
+/** Downloads the photo like a phone would, without a login. */
+async function download(url) {
+  const response = await fetch(url);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/jpeg");
+  return Buffer.from(await response.arrayBuffer());
+}
+
 const user = async (uid) => (await db.doc(`users/${uid}`).get()).data();
 const rejects = (promise, code) => assert.rejects(promise, (e) => e.code === `functions/${code}`);
 
@@ -97,12 +114,10 @@ test("a profile needs only a username and a first name", async () => {
 
 test("adding a place and answering its quiz gives points exactly once", async () => {
   const [author, guest] = [await playerWithProfile(), await playerWithProfile()];
-  const { id } = await author.call("addPoi", { ...place, imagePreview: "/9j/", thumbUrl: "https://x.rs/small.jpg" });
+  const { id } = await author.call("addPoi", place);
   assert.equal((await user(author.uid)).points, 5);
   const saved = (await db.doc(`pois/${id}`).get()).data();
   assert.equal(saved.author, author.username);
-  assert.equal(saved.imagePreview, "/9j/");
-  assert.equal(saved.thumbUrl, "https://x.rs/small.jpg");
   assert.equal(saved.quizAnswer, undefined);
 
   const answer = (text) => guest.call("answerQuiz", { poiId: id, answer: text });
@@ -131,7 +146,78 @@ test("addPoi rejects missing text and impossible coordinates", async () => {
   await rejects(p.call("addPoi", { ...place, title: " " }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, lat: 91 }), "invalid-argument");
   await rejects(p.call("addPoi", { ...place, lng: "20" }), "invalid-argument");
-  await rejects(p.call("addPoi", { ...place, imagePreview: "a".repeat(4001) }), "invalid-argument");
+});
+
+test("the server compresses a place photo into two files named after the place", async () => {
+  const { default: sharp } = await import("sharp");
+  const p = await playerWithProfile();
+  const sent = Buffer.concat([await phonePhoto(), Buffer.from("<script>alert(1)</script>")]);
+  const { id } = await p.call("addPoi", { ...place, photo: sent.toString("base64"), imageUrl: "https://evil.rs/spy.svg" });
+  const saved = (await db.doc(`pois/${id}`).get()).data();
+  assert.deepEqual((await storedPhotos()).filter((name) => name.includes(id)), [`poi_photos/${id}.jpg`, `poi_photos/${id}_small.jpg`]);
+  assert.ok(saved.imageUrl.includes(encodeURIComponent(`poi_photos/${id}.jpg`)), "an address sent by the phone must not be used");
+
+  const [large, small, preview] = [await download(saved.imageUrl), await download(saved.thumbUrl), Buffer.from(saved.imagePreview, "base64")];
+  for (const [photo, size] of [[large, [1200, 1600]], [small, [360, 480]], [preview, [18, 24]]]) {
+    const { format, width, height, exif, orientation } = await sharp(photo).metadata();
+    assert.deepEqual([format, width, height, exif, orientation], ["jpeg", ...size, undefined, undefined]);
+    assert.ok(!photo.includes("script") && !photo.includes("SECRET-PLACE"), "nothing from the sent file may survive");
+  }
+  assert.ok(small.length < large.length / 5 && saved.imagePreview.length < 2000);
+});
+
+test("only a real JPEG is accepted, whatever it claims to be", async () => {
+  const { default: sharp } = await import("sharp");
+  const p = await playerWithProfile();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><script>alert(1)</script></svg>';
+  const jpeg = await phonePhoto(400, 300);
+  const bad = {
+    svg, "svg with an xml header": `<?xml version="1.0"?>${svg}`, html: "<html><script>alert(1)</script></html>", pdf: "%PDF-1.7", text: "x",
+    png: await phonePhoto(40, 30, "png"), webp: await phonePhoto(40, 30, "webp"), gif: await phonePhoto(40, 30, "gif"), tiff: await phonePhoto(40, 30, "tiff"),
+    "svg that starts like a jpeg": Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(svg)]),
+    "half of a jpeg": jpeg.subarray(0, jpeg.length / 2),
+    "more than 3 MB": Buffer.concat([jpeg, Buffer.alloc(3 * 1024 * 1024)]),
+    "too many pixels in a small file": await sharp({ create: { width: 9000, height: 9000, channels: 3, background: "red" } }).jpeg().toBuffer(),
+  };
+  const before = await storedPhotos();
+  for (const [name, file] of Object.entries(bad)) {
+    const photo = Buffer.from(file).toString("base64");
+    await assert.rejects(p.call("addPoi", { ...place, photo }), { code: "functions/invalid-argument" }, name);
+    await assert.rejects(p.call("updatePhoto", { photo }), { code: "functions/invalid-argument" }, name);
+  }
+  for (const photo of [undefined, 5, ["a"], { a: 1 }]) await rejects(p.call("updatePhoto", { photo }), "invalid-argument");
+  assert.deepEqual(await storedPhotos(), before);
+  assert.deepEqual([(await user(p.uid)).points, (await user(p.uid)).photoUrl], [0, ""]);
+});
+
+test("the profile photo is one small file that the next one replaces", async () => {
+  const { default: sharp } = await import("sharp");
+  const p = await playerWithProfile();
+  const urls = [];
+  for (const size of [[1600, 1200], [100, 80]]) {
+    await p.call("updatePhoto", { photo: (await phonePhoto(...size)).toString("base64") });
+    urls.push((await user(p.uid)).photoUrl);
+  }
+  assert.notEqual(urls[0], urls[1], "the phone keeps photos by address");
+  assert.deepEqual((await storedPhotos()).filter((name) => name.includes(p.uid)), [`user_photos/${p.uid}/profile.jpg`]);
+  const { width, height } = await sharp(await download(urls[1])).metadata();
+  assert.deepEqual([width, height], [80, 100], "a small photo is not enlarged");
+});
+
+test("an account without a profile leaves no photos behind", async () => {
+  const p = await player();
+  const before = await storedPhotos();
+  const photo = (await phonePhoto(400, 300)).toString("base64");
+  await rejects(p.call("addPoi", { ...place, photo }), "failed-precondition");
+  await rejects(p.call("updatePhoto", { photo }), "failed-precondition");
+  assert.deepEqual(await storedPhotos(), before);
+});
+
+test("the empty request that wakes a function up is refused and writes nothing", async () => {
+  const p = await playerWithProfile();
+  const before = [await user(p.uid), await storedPhotos(), (await db.collection("pois").count().get()).data().count];
+  for (const name of ["createProfile", "addPoi", "updatePhoto", "answerQuiz", "deleteAccount"]) await rejects(p.call(name, {}), "invalid-argument");
+  assert.deepEqual([await user(p.uid), await storedPhotos(), (await db.collection("pois").count().get()).data().count], before);
 });
 
 test("deleting an account removes everything about the player but keeps the places", async () => {
@@ -187,8 +273,7 @@ test("rules: strangers see nothing, players cannot touch points, answers or othe
 
   await assertFails(updateDoc(doc(me, `users/${p.uid}`), { points: 9999 }));
   await assertFails(updateDoc(doc(me, `users/${p.uid}`), { username: "drugi" }));
-  await assertSucceeds(updateDoc(doc(me, `users/${p.uid}`), { photoUrl: "https://x" }));
-  await assertFails(updateDoc(doc(other, `users/${p.uid}`), { photoUrl: "https://x" }));
+  for (const db of [me, other]) await assertFails(updateDoc(doc(db, `users/${p.uid}`), { photoUrl: "https://x" }));
   await assertFails(setDoc(doc(other, "users/neko"), { username: "neko", points: 1 }));
   await assertFails(updateDoc(doc(me, `pois/${id}`), { answeredBy: [] }));
   await assertFails(deleteDoc(doc(me, `pois/${id}`)));
@@ -209,15 +294,13 @@ test("rules: players write only their own location", async () => {
   await assertSucceeds(deleteDoc(doc(me, "user_locations/ja")));
 });
 
-test("rules: photos only into the player's own folder, small JPEGs only", async () => {
-  const jpeg = { contentType: "image/jpeg" };
-  const storage = env.authenticatedContext("ja").storage();
-  const small = new Uint8Array(1000);
-  await assertSucceeds(uploadBytes(ref(storage, "user_photos/ja/a.jpg"), small, jpeg));
-  await assertSucceeds(uploadBytes(ref(storage, "poi_photos/ja/a.jpg"), small, jpeg));
-  await assertFails(uploadBytes(ref(storage, "user_photos/ti/a.jpg"), small, jpeg));
-  await assertFails(uploadBytes(ref(storage, "drugo/ja/a.jpg"), small, jpeg));
-  await assertFails(uploadBytes(ref(storage, "user_photos/ja/a.html"), small, { contentType: "text/html" }));
-  await assertFails(uploadBytes(ref(storage, "user_photos/ja/b.jpg"), new Uint8Array(3 * 1024 * 1024 + 1), jpeg));
-  await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), "user_photos/ja/a.jpg"), small, jpeg));
+test("rules: nobody can upload, list or read photos past the functions", async () => {
+  await adminStorage(admin).bucket(bucket).file("user_photos/ja/profile.jpg").save("x");
+  for (const storage of [env.authenticatedContext("ja").storage(), env.unauthenticatedContext().storage()]) {
+    for (const folder of ["user_photos/ja", "poi_photos/ja", "poi_photos", "drugo"]) {
+      await assertFails(uploadBytes(ref(storage, `${folder}/a.jpg`), new Uint8Array(1000), { contentType: "image/jpeg" }));
+    }
+    await assertFails(getBytes(ref(storage, "user_photos/ja/profile.jpg")));
+    await assertFails(listAll(ref(storage, "user_photos")));
+  }
 });

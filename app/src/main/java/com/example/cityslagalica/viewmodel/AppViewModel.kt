@@ -4,6 +4,7 @@ package com.example.cityslagalica.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.graphics.ImageDecoder
 import android.location.Location
 import android.net.Uri
 import android.util.Log
@@ -233,6 +234,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         is UserMessage -> e.message
         is GetCredentialCancellationException -> null // korisnik je zatvorio Google prozor
         is NoCredentialException -> "Na telefonu nema Google naloga. Dodajte ga u podešavanjima telefona."
+        is ImageDecoder.DecodeException -> "Fotografija ne može da se otvori. Izaberite drugu."
         is FirebaseNetworkException -> "Nema interneta. Proverite vezu i pokušajte ponovo."
         is FirebaseTooManyRequestsException -> "Previše pokušaja. Sačekajte malo, pa probajte ponovo."
         is FirebaseAuthUserCollisionException -> "Nalog sa ovim emailom već postoji. Prijavite se."
@@ -356,16 +358,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     suspend fun getLastSavedLocation(): Pair<Double, Double>? = prefs.getLastLocation()
 
     fun addPoi(poi: PoiEntity, answer: String, photo: Uri?, onResult: OnResult) {
-        val uid = currentUid.value ?: return
-        attempt("Mesto nije dodato. Proverite internet i pokušajte ponovo.", onResult) {
-            val (imageUrl, thumbUrl, imagePreview) = try {
-                photo?.let { repo.uploadPoiImage(uid, it) } ?: Triple("", "", "")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error uploading POI image", e)
-                throw UserMessage("Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
-            }
-            repo.addPoi(poi.copy(imageUrl = imageUrl, thumbUrl = thumbUrl, imagePreview = imagePreview), answer)
-        }
+        attempt("Mesto nije dodato. Proverite internet i pokušajte ponovo.", onResult) { repo.addPoi(poi, answer, photo) }
     }
 
     /** Funkcija koja dugo nije korišćena odgovara tek posle 2 do 3 sekunde, pa je budimo dok korisnik još kuca. */
@@ -385,9 +378,8 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun uploadProfilePhoto(photo: Uri) {
-        val uid = currentUid.value ?: return
         newPhoto.value = photo
-        inBackground("Fotografija nije poslata, dodajte je ponovo u profilu", { newPhoto.value = null }) { repo.updatePhoto(uid, photo) }
+        inBackground("Fotografija nije poslata, dodajte je ponovo u profilu", { newPhoto.value = null }) { repo.updatePhoto(photo) }
     }
 
     private fun inBackground(error: String, onFailure: () -> Unit = {}, action: suspend () -> Unit) =

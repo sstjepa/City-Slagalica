@@ -10,19 +10,19 @@ import android.net.Uri
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val MAX_SIDE = 1600f
-
-/** The photo as a JPEG of at most 1600 px, without metadata such as the place where it was taken. */
-suspend fun compressPhoto(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+/**
+ * Fotografija za slanje: JPEG od najviše [maxSide] piksela u Base64. Manja je samo da bi brže stigla. Proverava je, konačno
+ * smanjuje i čuva server, vidi functions/photo.js.
+ */
+suspend fun encodePhoto(context: Context, uri: Uri, maxSide: Int): String = withContext(Dispatchers.IO) {
     val source = ImageDecoder.createSource(context.contentResolver, uri)
     val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        val scale = MAX_SIDE / maxOf(info.size.width, info.size.height)
+        val scale = maxSide / maxOf(info.size.width, info.size.height).toFloat()
         if (scale < 1) {
             decoder.setTargetSize(
                 (info.size.width * scale).toInt().coerceAtLeast(1),
@@ -30,28 +30,12 @@ suspend fun compressPhoto(context: Context, uri: Uri): ByteArray = withContext(D
             )
         }
     }
-    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    // Server čuva istim kvalitetom, pa se drugi put ne gubi skoro ništa, a sa 90 bi se slalo 40% više
+    val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    Base64.encodeToString(jpeg, Base64.NO_WRAP)
 }
 
-private const val THUMB_SIDE = 480f
-
-/** The photo in at most 480 px, for the list and the puzzle. Around 25 KB instead of 300. */
-suspend fun encodeThumb(jpeg: ByteArray): ByteArray = withContext(Dispatchers.Default) { shrink(jpeg, THUMB_SIDE, sample = 2, quality = 75) }
-
-private const val PREVIEW_SIDE = 24f
-
-/** The photo in at most 24 px, as Base64. Around 1 KB, so it travels with the place and shows before the photo loads. */
-fun encodePreview(jpeg: ByteArray): String {
-    return Base64.encodeToString(shrink(jpeg, PREVIEW_SIDE, sample = 8, quality = 60), Base64.NO_WRAP)
-}
-
-private fun shrink(jpeg: ByteArray, side: Float, sample: Int, quality: Int): ByteArray {
-    val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
-    val scale = minOf(1f, side / maxOf(photo.width, photo.height))
-    val small = photo.scale((photo.width * scale).toInt().coerceAtLeast(1), (photo.height * scale).toInt().coerceAtLeast(1))
-    return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
-}
-
+/** Mutan pregled od 24 piksela, koji server pravi za svako mesto sa fotografijom. */
 fun decodePreview(preview: String): ImageBitmap? = try {
     val bytes = Base64.decode(preview, Base64.DEFAULT)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

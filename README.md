@@ -136,13 +136,13 @@ check every answer and count the points, and the database rules refuse everythin
 | Accounts | Firebase Authentication, Credential Manager for Google sign-in |
 | Data | Cloud Firestore, Cloud Storage for photos, DataStore for settings on the phone |
 | Server | Cloud Functions in JavaScript (Node 24), Firestore and Storage rules |
-| Photos | Coil |
+| Photos | Checked and compressed on the server with sharp, shown with Coil |
 | Quality | JUnit, Android Lint, backend tests on the Firebase emulators |
 | Build | Gradle 9, AGP 9, R8 for optimized builds |
 
 ```
 app/src/main/java/com/example/cityslagalica/
-  data/           Firestore, Storage, functions and settings on the phone
+  data/           Firestore, functions and settings on the phone
   location/       GPS updates while the app is open
   notification/   alerts about nearby places
   ui/             navigation, screens, shared components and theme
@@ -150,7 +150,7 @@ app/src/main/java/com/example/cityslagalica/
   viewmodel/      the state of the whole app
 functions/        Cloud Functions and backend tests
 firestore.rules   who can read and write which data
-storage.rules     who can upload which photos
+storage.rules     closed, only the functions save photos
 ```
 
 ## Getting started
