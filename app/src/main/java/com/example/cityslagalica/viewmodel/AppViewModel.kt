@@ -358,13 +358,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun addPoi(poi: PoiEntity, answer: String, photo: Uri?, onResult: OnResult) {
         val uid = currentUid.value ?: return
         attempt("Mesto nije dodato. Proverite internet i pokušajte ponovo.", onResult) {
-            val (imageUrl, imagePreview) = try {
-                photo?.let { repo.uploadPoiImage(uid, it) } ?: ("" to "")
+            val (imageUrl, thumbUrl, imagePreview) = try {
+                photo?.let { repo.uploadPoiImage(uid, it) } ?: Triple("", "", "")
             } catch (e: Exception) {
                 Log.e(TAG, "Error uploading POI image", e)
                 throw UserMessage("Slanje fotografije nije uspelo. Pokušajte ponovo ili uklonite fotografiju.")
             }
-            repo.addPoi(poi.copy(imageUrl = imageUrl, imagePreview = imagePreview), answer)
+            repo.addPoi(poi.copy(imageUrl = imageUrl, thumbUrl = thumbUrl, imagePreview = imagePreview), answer)
         }
     }
 

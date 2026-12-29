@@ -33,15 +33,23 @@ suspend fun compressPhoto(context: Context, uri: Uri): ByteArray = withContext(D
     ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
 }
 
+private const val THUMB_SIDE = 480f
+
+/** The photo in at most 480 px, for the list and the puzzle. Around 25 KB instead of 300. */
+suspend fun encodeThumb(jpeg: ByteArray): ByteArray = withContext(Dispatchers.Default) { shrink(jpeg, THUMB_SIDE, sample = 2, quality = 75) }
+
 private const val PREVIEW_SIDE = 24f
 
 /** The photo in at most 24 px, as Base64. Around 1 KB, so it travels with the place and shows before the photo loads. */
 fun encodePreview(jpeg: ByteArray): String {
-    val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = 8 })
-    val scale = PREVIEW_SIDE / maxOf(photo.width, photo.height)
+    return Base64.encodeToString(shrink(jpeg, PREVIEW_SIDE, sample = 8, quality = 60), Base64.NO_WRAP)
+}
+
+private fun shrink(jpeg: ByteArray, side: Float, sample: Int, quality: Int): ByteArray {
+    val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    val scale = minOf(1f, side / maxOf(photo.width, photo.height))
     val small = photo.scale((photo.width * scale).toInt().coerceAtLeast(1), (photo.height * scale).toInt().coerceAtLeast(1))
-    val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
-    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 }
 
 fun decodePreview(preview: String): ImageBitmap? = try {

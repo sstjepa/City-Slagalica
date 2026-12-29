@@ -172,7 +172,7 @@ fun PuzzleBoard(places: List<PoiEntity>, uid: String?, modifier: Modifier = Modi
                         .background(if (isSolved) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant)
                         .border(1.5.dp, MaterialTheme.colorScheme.surface, shape)
                 ) {
-                    if (isSolved && place.imageUrl.isNotBlank()) PlacePhoto(place, Modifier.fillMaxSize())
+                    if (isSolved && place.imageUrl.isNotBlank()) PlacePhoto(place, Modifier.fillMaxSize(), isSmall = true)
                 }
             }
         }
@@ -184,10 +184,11 @@ const val PHOTO_FADE_MS = 220
 
 /**
  * Fotografija mesta, a ako je nema, miran deo slagalice umesto praznine. Mesto za nju zadaje [modifier],
- * a dok ne stigne sa servera, na njemu je mutan pregled iz [PoiEntity.imagePreview].
+ * a dok ne stigne sa servera, na njemu je mutan pregled iz [PoiEntity.imagePreview]. Gde je mesto malo, [isSmall] učitava
+ * umanjenu fotografiju.
  */
 @Composable
-fun PlacePhoto(place: PoiEntity, modifier: Modifier = Modifier, description: String? = null) {
+fun PlacePhoto(place: PoiEntity, modifier: Modifier = Modifier, description: String? = null, isSmall: Boolean = false) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (place.imageUrl.isNotBlank()) {
             var isLoaded by remember(place.imageUrl) { mutableStateOf(false) }
@@ -197,7 +198,7 @@ fun PlacePhoto(place: PoiEntity, modifier: Modifier = Modifier, description: Str
                 Image(preview, contentDescription = null, Modifier.fillMaxSize().blur(8.dp), contentScale = ContentScale.Crop)
             }
             AsyncImage(
-                model = place.imageUrl,
+                model = if (isSmall) place.thumbUrl.ifBlank { place.imageUrl } else place.imageUrl,
                 contentDescription = description,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { isLoaded = true },

@@ -19,6 +19,7 @@ data class PoiEntity(
     val category: String = "general",
     val quizQuestion: String = "",
     val imageUrl: String = "",
+    val thumbUrl: String = "", // ista fotografija u 480 px, prazno za mesta dodata pre nje
     val imagePreview: String = "", // sićušna slika u Base64, vidi util/Photo.kt
     val createdAt: Long = 0L,
     val scoreValue: Int = 10,

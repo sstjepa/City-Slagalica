@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Log
 import com.example.cityslagalica.util.compressPhoto
 import com.example.cityslagalica.util.encodePreview
+import com.example.cityslagalica.util.encodeThumb
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
@@ -15,7 +16,9 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -117,6 +120,7 @@ class Repository(private val context: Context) {
             "lat" to poi.lat,
             "lng" to poi.lng,
             "imageUrl" to poi.imageUrl,
+            "thumbUrl" to poi.thumbUrl,
             "imagePreview" to poi.imagePreview
         )
     }
@@ -143,10 +147,12 @@ class Repository(private val context: Context) {
         users.document(uid).update("photoUrl", url).await()
     }
 
-    /** Vraća adresu fotografije i njen mutan pregled. */
-    suspend fun uploadPoiImage(uid: String, photo: Uri): Pair<String, String> {
+    /** Vraća adresu fotografije, adresu umanjene i mutan pregled. */
+    suspend fun uploadPoiImage(uid: String, photo: Uri): Triple<String, String, String> = coroutineScope {
         val jpeg = compressPhoto(context, photo)
-        return upload("poi_photos/$uid/${System.currentTimeMillis()}.jpg", jpeg) to encodePreview(jpeg)
+        val path = "poi_photos/$uid/${System.currentTimeMillis()}"
+        val thumb = async { upload("${path}_small.jpg", encodeThumb(jpeg)) }
+        Triple(upload("$path.jpg", jpeg), thumb.await(), encodePreview(jpeg))
     }
 
     private suspend fun upload(path: String, jpeg: ByteArray): String {

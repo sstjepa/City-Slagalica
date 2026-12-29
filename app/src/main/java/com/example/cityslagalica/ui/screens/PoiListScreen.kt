@@ -154,7 +154,8 @@ private fun PlaceRow(poi: PoiEntity, distance: String?, state: PlaceState, onCli
         ) {
             PlacePhoto(
                 poi, Modifier.size(PHOTO_SIZE).clip(MaterialTheme.shapes.small),
-                description = "Fotografija".takeIf { poi.imageUrl.isNotBlank() }
+                description = "Fotografija".takeIf { poi.imageUrl.isNotBlank() },
+                isSmall = true
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(poi.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

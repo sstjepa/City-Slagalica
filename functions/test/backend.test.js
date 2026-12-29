@@ -97,11 +97,12 @@ test("a profile needs only a username and a first name", async () => {
 
 test("adding a place and answering its quiz gives points exactly once", async () => {
   const [author, guest] = [await playerWithProfile(), await playerWithProfile()];
-  const { id } = await author.call("addPoi", { ...place, imagePreview: "/9j/" });
+  const { id } = await author.call("addPoi", { ...place, imagePreview: "/9j/", thumbUrl: "https://x.rs/small.jpg" });
   assert.equal((await user(author.uid)).points, 5);
   const saved = (await db.doc(`pois/${id}`).get()).data();
   assert.equal(saved.author, author.username);
   assert.equal(saved.imagePreview, "/9j/");
+  assert.equal(saved.thumbUrl, "https://x.rs/small.jpg");
   assert.equal(saved.quizAnswer, undefined);
 
   const answer = (text) => guest.call("answerQuiz", { poiId: id, answer: text });

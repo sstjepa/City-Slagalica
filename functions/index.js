@@ -76,6 +76,7 @@ exports.addPoi = onCall(async (request) => {
     lat: coordinate(data, "lat", 90),
     lng: coordinate(data, "lng", 180),
     imageUrl: optionalText(data, "imageUrl", 1000),
+    thumbUrl: optionalText(data, "thumbUrl", 1000), // the same photo in 480 px, for lists
     imagePreview: optionalText(data, "imagePreview", 4000), // tiny blurred version shown until the photo loads
     authorUid: uid,
     createdAt: now,
