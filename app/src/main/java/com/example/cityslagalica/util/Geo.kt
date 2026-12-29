@@ -4,10 +4,10 @@ package com.example.cityslagalica.util
 
 import android.location.Location
 import com.example.cityslagalica.data.PoiEntity
-import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -23,10 +23,15 @@ fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
     return 2 * 6_371_000 * asin(sqrt(h))
 }
 
-/** "34 m" ili "1,3 km". Razmak je neprelomiv, da jedinica ne ostane sama u novom redu. */
-fun formatDistance(meters: Double): String =
-    if (meters < 1000) "${meters.toInt()}\u00A0m"
-    else String.format(Locale.forLanguageTag("sr-Latn"), if (meters < 100_000) "%.1f\u00A0km" else "%.0f\u00A0km", meters / 1000)
+/**
+ * "34 m" ili "1,3 km". Razmak je neprelomiv, da jedinica ne ostane sama u novom redu.
+ * Bez String.format, jer se poziva za svako mesto pri svakom pomeranju, a on je mnogo sporiji.
+ */
+fun formatDistance(meters: Double): String = when {
+    meters < 1000 -> "${meters.toInt()}\u00A0m"
+    meters < 100_000 -> (meters / 100).roundToLong().let { "${it / 10},${it % 10}\u00A0km" }
+    else -> "${(meters / 1000).roundToLong()}\u00A0km"
+}
 
 const val QUIZ_UNLOCK_METERS = 50.0
 private const val NOTIFY_METERS = 100.0
