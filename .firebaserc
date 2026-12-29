@@ -1,1 +1,7 @@
-{ "projects": { "default": "city-slagalica" } }
+{
+  "projects": { "default": "city-slagalica" },
+  "targets": {
+    "city-slagalica": { "storage": { "photos": ["city-slagalica-eu", "city-slagalica.firebasestorage.app"] } },
+    "demo-city": { "storage": { "photos": ["city-slagalica-eu", "demo-city.appspot.com"] } }
+  }
+}

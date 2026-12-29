@@ -22,6 +22,8 @@ Telefon šalje fotografiju funkciji, a ne u Storage. `functions/photo.js` prima 
 | `poi_photos/{id mesta}_small.jpg` | do 480 px | lista i slagalica |
 | `user_photos/{uid}/profile.jpg` | do 256 px | profil i rang lista |
 
+Fajlovi su u `city-slagalica-eu`, u Evropi. Podrazumevani Storage projekta je u Americi i fotografije odatle stižu dva do tri puta sporije. Pravila važe za oba, vidi `.firebaserc`.
+
 Mesta dodata pre 29.12.2026. imaju vreme umesto id-a u imenu fajla.
 
 Telefon pre slanja smanji fotografiju, ali samo da bi brže stigla. Galerija može da sadrži i PNG, HEIC ili WebP: telefon ih otvori i pošalje kao JPEG.

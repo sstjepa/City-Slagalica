@@ -7,7 +7,8 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { isCorrectAnswer, isValidUsername, usernameKey } = require("./rules");
 
-initializeApp();
+// The default bucket is in the US, and photos from there take two to three times as long to reach the players
+initializeApp({ ...JSON.parse(process.env.FIREBASE_CONFIG), storageBucket: "city-slagalica-eu" });
 // maxInstances caps the bill if somebody floods the app with requests
 setGlobalOptions({ region: "europe-west1", maxInstances: 5 });
 

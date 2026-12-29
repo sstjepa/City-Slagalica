@@ -17,7 +17,7 @@ const { ref, uploadBytes, listAll, getBytes } = require("firebase/storage");
 const projectId = process.env.GCLOUD_PROJECT;
 const admin = initAdmin({ projectId });
 const db = adminFirestore(admin);
-const bucket = JSON.parse(process.env.FIREBASE_CONFIG ?? "{}").storageBucket ?? `${projectId}.appspot.com`;
+const bucket = "city-slagalica-eu"; // the same as in index.js
 const root = `${__dirname}/../..`;
 const apps = [];
 let env;
