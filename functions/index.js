@@ -17,8 +17,11 @@ const POINTS_FOR_QUIZ = 10;
 const WITH_PHOTOS = { memory: "512MiB", concurrency: 10 };
 const DELETED_AUTHOR = "Obrisan igrač"; // nobody can take this name, usernames have no spaces
 
-function requireUid(request) {
+async function requireUid(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Prijavite se.");
+  // While the player is still typing, the app sends an empty request to wake the function up. It is refused later on,
+  // but it connects to the database first, so the real request doesn't have to wait for that
+  if (!Object.keys(request.data ?? {}).length) await db.doc(`users/${request.auth.uid}`).get();
   return request.auth.uid;
 }
 
@@ -44,7 +47,7 @@ function coordinate(data, field, limit) {
 
 /** Reserves the username and creates the profile. Calling it again for the same account changes nothing. */
 exports.createProfile = onCall(async (request) => {
-  const uid = requireUid(request);
+  const uid = await requireUid(request);
   const username = text(request.data, "username", 20);
   if (!isValidUsername(username)) throw new HttpsError("invalid-argument", "Neispravno korisničko ime");
   const details = {
@@ -68,7 +71,7 @@ exports.createProfile = onCall(async (request) => {
 exports.addPoi = onCall(WITH_PHOTOS, async (request) => {
   // Not at the top, or every function would load it. The empty request that wakes this one up loads it too
   const photos = require("./photo");
-  const uid = requireUid(request);
+  const uid = await requireUid(request);
   const { data } = request;
   const now = Date.now();
   const poi = {
@@ -113,7 +116,7 @@ exports.addPoi = onCall(WITH_PHOTOS, async (request) => {
 /** Replaces the profile photo. */
 exports.updatePhoto = onCall(WITH_PHOTOS, async (request) => {
   const photos = require("./photo");
-  const uid = requireUid(request);
+  const uid = await requireUid(request);
   const userRef = db.doc(`users/${uid}`);
   if (!(await userRef.get()).exists) throw new HttpsError("failed-precondition", "Profil ne postoji");
   await userRef.update({ photoUrl: await photos.saveProfilePhoto(uid, request.data?.photo) });
@@ -121,7 +124,7 @@ exports.updatePhoto = onCall(WITH_PHOTOS, async (request) => {
 
 /** Returns { result: "CORRECT" | "WRONG" | "ALREADY_ANSWERED" }. The author knows the answer, so only the others can play. */
 exports.answerQuiz = onCall(async (request) => {
-  const uid = requireUid(request);
+  const uid = await requireUid(request);
   const poiId = text(request.data, "poiId", 100);
   if (poiId.includes("/")) throw new HttpsError("invalid-argument", "Neispravno polje: poiId");
   const answer = text(request.data, "answer", 100);
@@ -151,7 +154,7 @@ exports.answerQuiz = onCall(async (request) => {
  * Every step can be repeated and the login goes last, so a player whose request was interrupted can try again.
  */
 exports.deleteAccount = onCall({ timeoutSeconds: 300 }, async (request) => {
-  const uid = requireUid(request);
+  const uid = await requireUid(request);
   // The app sends empty requests to wake functions up, and those must never delete anything
   if (request.data?.confirm !== true) throw new HttpsError("invalid-argument", "Brisanje nije potvrđeno");
 
