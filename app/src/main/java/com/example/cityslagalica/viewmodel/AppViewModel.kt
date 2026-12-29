@@ -203,7 +203,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
 
         // Obaveštenja o mestima u blizini, najviše jednom u 2 sekunde
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             combine(myLocation, allPois, currentUid, ::Triple).debounce(2000).collect { (location, pois, uid) ->
                 if (location != null && uid != null) NotificationHelper.notifyNearby(app, uid, location, pois.orEmpty())
             }
