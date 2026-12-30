@@ -1,11 +1,9 @@
+# Android Studio and Gradle
+.idea/
 *.iml
-.gradle
-/.idea/
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
+.kotlin/
+build/
 local.properties
 
 # Secrets, see docs/SECRETS.md
@@ -15,5 +13,10 @@ secrets.properties
 *service-account*.json
 
 # Firebase
-node_modules
+node_modules/
 *-debug.log
+
+# Only on this computer
+.claude/
+PLAN.md
+.DS_Store
